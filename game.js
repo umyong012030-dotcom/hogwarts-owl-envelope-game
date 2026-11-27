@@ -9,6 +9,9 @@
   const TOTAL = LETTERS.length;
   const ROUNDS = Math.round(TOTAL / N);
   const SAVE_KEY = "hp-owl-envelope-game-v1";
+  const HOST_KEY = "owl-game-host-token";
+  const HOST_ORIGIN = location.protocol === "file:" ? "null" : location.origin;
+  const HOST_TARGET = HOST_ORIGIN === "null" ? "*" : HOST_ORIGIN;
   const ITEM_KEYS = ["butterbeer", "felix", "curse", "polyjuice", "timeturner", "dementor", "cloak"];
   const TYPE_ICON = { quiz: "📜", mission: "⚔️" };
 
@@ -29,12 +32,21 @@
   let S = null;            // 저장되는 게임 상태
   let history = [];        // 되돌리기용 스냅샷
   let view = "title";
-  let modal = null;        // 봉투 진행 중 임시 상태 (확정 전에는 저장 안 됨)
+  let modal = null;
+  let resumeModal = null;
   let rulesSlide = -1;
+  let rulesFocus = null;
+  let endTransition = 0;
+  let vaultTransition = 0;
+  let storageFailed = false;
   let shown = null;        // 점수판에 표시된 점수 (애니메이션용)
   let soundOn = C.sound !== false;
   let drawing = false;
   let mixWarning = "";
+  let hostWindow = null;
+  let hostToken = "";
+  try { hostToken = sessionStorage.getItem(HOST_KEY) || ""; } catch { /* 선택적 연결 복구 */ }
+  const makeId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
   /* ====================== 아이템 문구 ====================== */
   function itemShort(k) {
@@ -93,7 +105,9 @@
     const envs = buildEnvelopes();
     if (T.quizzes.filter((q) => q.must).length > envs.filter((e) => e.type === "quiz").length)
       toast("⚠ 꼭 출제할 문제가 퀴즈 봉투 수보다 많아요 (config.js 확인)");
+    resumeModal = null;
     S = {
+      id: makeId(),
       phase: "draw",
       order: null,
       turn: 0,
@@ -117,35 +131,186 @@
   }
 
   /* ====================== 저장 / 되돌리기 ====================== */
-  function save() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ S, history })); } catch (e) { /* 저장 불가 환경 무시 */ }
+  function save(publish = true) {
+    if (!S) return;
+    const pending = modal || resumeModal;
+    const progress = pending && !["confirm", "opening"].includes(pending.stage) ? { ...pending } : null;
+    if (progress?.timer) {
+      const { total } = progress.timer;
+      const left = timeLeft(progress.timer);
+      progress.timer = { total, left, running: false };
+      if (!left) progress.timeout = true;
+    }
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ S, history, progress }));
+      storageFailed = false;
+    } catch {
+      if (!storageFailed) toast("자동 저장에 실패했어요. 이 창을 유지해 주세요.");
+      storageFailed = true;
+    }
+    if (publish) publishHostState();
   }
   function load() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return;
       const d = JSON.parse(raw);
-      if (d && d.S && d.S.envs && d.S.envs.length === TOTAL && d.S.scores.length === N) { S = d.S; history = d.history || []; }
+      if (d?.S?.envs?.length !== TOTAL || d.S.scores?.length !== N) return;
+      S = d.S;
+      history = Array.isArray(d.history) ? d.history : [];
+      const saved = d.progress;
+      if (saved && ((S.phase === "board" && (saved.stage === "tally" ||
+          (S.envs[saved.env]?.openedBy === null && saved.team === curTeam()))) ||
+          (S.phase === "end" && saved.stage === "tie" && !hasTieWinner()))) {
+        resumeModal = saved;
+      }
     } catch (e) { /* 무시 */ }
   }
   function commit(fn) {
     history.push(JSON.stringify(S));
     if (history.length > 80) history.shift();
     fn();
-    save();
   }
   function undo() {
     if (modal) { closeModal(); toast("봉투를 닫았어요 (아직 반영 전이라 그대로 남아 있어요)"); return; }
+    if (resumeModal) return toast("이어하기로 진행 중인 문제를 먼저 열어 주세요");
     if (!history.length) { toast("되돌릴 기록이 없어요"); return; }
-    S = JSON.parse(history.pop());
-    save();
+    cancelResultTransitions();
+    restoreLastCommit();
     view = S.phase === "end" ? "end" : S.phase === "draw" ? "draw" : "board";
     render();
+    save();
     toast("↶ 한 단계 되돌렸어요");
+  }
+
+  function cancelResultTransitions() {
+    clearTimeout(endTransition);
+    clearTimeout(vaultTransition);
+    endTransition = vaultTransition = 0;
+  }
+
+  function ensureSaveDefaults(gameId) {
+    if (!S) return;
+    S.id ||= gameId || makeId();
+    S.tickets ||= range(N).map(() => 0);
+    S.log ||= [];
+    if (!S.itemQuizOrder || S.itemQuizOrder.length !== (T.itemQuizzes || []).length) {
+      S.itemQuizOrder = shuffle(range((T.itemQuizzes || []).length));
+      S.itemQuizPtr ||= 0;
+    }
+  }
+
+  function restoreLastCommit() {
+    const gameId = S.id;
+    S = JSON.parse(history.pop());
+    ensureSaveDefaults(gameId);
   }
 
   const clamp0 = (v) => Math.max(0, Math.round(v));
   const curTeam = () => S.order[S.turn % N];
+
+  /* ====================== 사회자 창 ====================== */
+  function openHost() {
+    if (hostWindow && !hostWindow.closed) {
+      hostWindow.focus();
+      publishHostState();
+      return;
+    }
+    hostToken ||= makeId();
+    try { sessionStorage.setItem(HOST_KEY, hostToken); } catch { /* 현재 창에서는 연결 가능 */ }
+    hostWindow = window.open(`host.html#${hostToken}`, `owl-host-${hostToken}`, "popup,width=1000,height=780");
+    if (!hostWindow) toast("사회자 창을 열 수 없어요. 팝업을 허용한 뒤 다시 눌러 주세요.");
+  }
+
+  function canAdjust() {
+    return !!S && (view === "board" || view === "end") && (S.phase === "board" || S.phase === "end");
+  }
+
+  function canUndoAdjustment() {
+    if (!canAdjust() || S.log.at(-1)?.t !== "adj" || !history.length) return false;
+    return (JSON.parse(history.at(-1)).log?.length || 0) === S.log.length - 1;
+  }
+
+  function currentQuestion() {
+    if (modal?.quiz) {
+      const { quiz } = modal;
+      return { label: modal.itemQuiz ? `아이템 ${modal.itemNo || ""}` : `퀴즈 Q${modal.quizNo || ""}`,
+        question: String(quiz.q ?? "").replace("{초성}", modal.roll || "?"), answer: quiz.a || quiz.hint || "사회자 판정" };
+    }
+    if (modal?.mission) {
+      const { title, desc, how } = modal.mission;
+      return { label: "미션", question: `${title}\n${desc.replace("{초성}", modal.roll || "?")}`, answer: how || "사회자 판정" };
+    }
+    if (modal?.stage === "tie" && T.tiebreakers.length) {
+      const index = S.tbPtr % T.tiebreakers.length;
+      return { label: `결승 ${index + 1}`, question: T.tiebreakers[index].q, answer: T.tiebreakers[index].a };
+    }
+    return null;
+  }
+
+  function publishHostState() {
+    if (!hostWindow || hostWindow.closed) return;
+    const ranking = S ? standings().rank : {};
+    const game = S && {
+      id: S.id, turn: S.turn, total: TOTAL, phase: S.phase,
+      current: view === "board" && S.turn < TOTAL ? curTeam() : null,
+      teams: TEAMS.map((team, i) => ({ ...team, score: S.scores[i], rank: ranking[i] })),
+      log: S.log.slice(-12), question: currentQuestion(),
+      canAdjust: canAdjust(), canUndo: canUndoAdjustment(), storageFailed,
+    };
+    hostWindow.postMessage({ type: "owl-host-state", token: hostToken, game }, HOST_TARGET);
+  }
+
+  function changeScore(data) {
+    const { team, points, before } = data;
+    if (!canAdjust() || data.id !== S.id || !Number.isInteger(team) || team < 0 || team >= N ||
+        !Number.isSafeInteger(points) || !points || !Number.isSafeInteger(before + points)) {
+      return "점수를 반영할 수 없어요. 팀과 점수를 확인해 주세요.";
+    }
+    if (S.scores[team] !== before) return "점수가 바뀌었어요. 미리보기를 확인하고 다시 적용해 주세요.";
+    const after = clamp0(before + points);
+    if (after === before) return "점수 변화가 없어요. 최저 점수는 0점입니다.";
+    const leaders = topTied().join();
+    commit(() => {
+      S.scores[team] = after;
+      if (topTied().join() !== leaders) S.tieWinner = null;
+      if (!S.revealed) S.revealStep = 0;
+      const reason = typeof data.reason === "string" ? data.reason.trim().slice(0, 100) : "";
+      S.log.push({ t: "adj", team, d: after - before, before, after, reason });
+    });
+    refreshAfterAdjustment(leaders);
+    return "";
+  }
+
+  function refreshAfterAdjustment(previousLeaders) {
+    clearTimeout(vaultTransition);
+    vaultTransition = 0;
+    if (modal?.stage === "tie" && topTied().join() !== previousLeaders) closeModal();
+    if (view === "end") renderEnd();
+    if (view === "board") renderScoreboard();
+    if (modal?.stage === "item" || modal?.stage === "tally") renderModal();
+    save();
+  }
+
+  window.addEventListener("message", (event) => {
+    const data = event.data;
+    if (!data || event.origin !== HOST_ORIGIN || !hostToken || data.token !== hostToken || !event.source) return;
+    if ((!hostWindow || hostWindow.closed) && data.type === "owl-host-connect") hostWindow = event.source;
+    if (event.source !== hostWindow) return;
+    if (data.type === "owl-host-connect") return publishHostState();
+    let error;
+    if (data.type === "owl-host-adjust") error = changeScore(data);
+    else if (data.type === "owl-host-undo") {
+      if (data.id !== S?.id || !canUndoAdjustment()) error = "되돌릴 수 있는 점수 보정이 없어요.";
+      else {
+        const leaders = topTied().join();
+        restoreLastCommit();
+        refreshAfterAdjustment(leaders);
+      }
+    } else return;
+    if (error) publishHostState();
+    hostWindow.postMessage({ type: "owl-host-result", token: hostToken, error }, HOST_TARGET);
+  });
 
   /* ====================== 효과음 (파일 없이 합성) ====================== */
   let actx = null;
@@ -243,7 +408,6 @@
   // 게임 중엔 총점을 숨기고, 결과 발표에서 금고를 열면(S.revealed) 공개
   const hiddenMode = () => C.hiddenScores !== false && !!S && !S.revealed;
   function syncHideClass() { document.body.classList.toggle("hide-scores", hiddenMode()); }
-  let revealStep = 0;   // 결과 발표에서 몇 개의 금고를 열었는지
 
   // 금화가 날아가는 연출: d>0 이면 화면 가운데 → 팀 금고로, d<0 이면 금고에서 우수수 쏟아짐
   function coinFly(i, d) {
@@ -281,6 +445,8 @@
     if (view === "draw") renderDraw();
     if (view === "board") renderBoard();
     if (view === "end") renderEnd();
+    syncOverlays();
+    publishHostState();
   }
 
   /* ---------- 타이틀 ---------- */
@@ -295,7 +461,7 @@
       ${mixWarning ? `<div class="warn">${esc(mixWarning)}</div>` : ""}
       <div class="title-actions">
         <button class="btn big ghost" data-act="rules">📖 게임 규칙 안내</button>
-        <a class="btn big ghost" href="answers.html" target="_blank" rel="noopener" style="text-decoration:none">📋 사회자 답안지</a>
+        <button class="btn big ghost" data-act="host">🎙 사회자 화면</button>
         <button class="btn big gold" data-act="new">✨ 새 게임 시작</button>
         ${inProgress ? `<button class="btn big" data-act="resume">↪ 이어하기 (${openedCount}/${TOTAL})</button>` : ""}
       </div>
@@ -368,12 +534,8 @@
           <div class="tname">${esc(t.name)}</div>
           <div class="pips">${range(ROUNDS).map((k) => `<span class="pip ${k < S.picks[i] ? "on" : ""}"></span>`).join("")}</div>
         </div>
-        <div class="score real" id="score-${i}">${S.scores[i]}</div>
+        ${hiddenMode() ? "" : `<div class="score real" id="score-${i}">${S.scores[i]}</div>`}
         <div class="vault" aria-label="잠긴 금고"><div class="vault-door"><div class="vault-dial"></div></div><span class="vault-lock">🔒</span></div>
-        <div class="adj">
-          <button data-act="adj" data-arg="${i}:-1" title="점수 수동 감점">−${C.manualAdjustStep}</button>
-          <button data-act="adj" data-arg="${i}:1" title="점수 수동 가점">+${C.manualAdjustStep}</button>
-        </div>
       </div>`).join("");
     // 점수 변화 애니메이션
     syncHideClass();
@@ -412,7 +574,7 @@
     $("#grid").innerHTML = S.envs.map((e, i) => {
       const open = e.openedBy !== null;
       return `<button class="env ${open ? "open" : ""} ${modal && modal.env === i ? "selected" : ""}"
-          style="--glow:${glow}" data-act="pick" data-arg="${i}" ${open ? 'aria-disabled="true"' : ""} aria-label="${e.letter} 봉투">
+          style="--glow:${glow}" data-act="pick" data-arg="${i}" ${open ? "disabled" : ""} aria-label="${e.letter} 봉투${open ? " 개봉 완료" : ""}">
         ${open ? `<span class="letter-tag">${e.letter}</span><div class="seal">${envIcon(e)}</div>
                   <div class="opened-info" style="--team:${TEAMS[e.openedBy].color}">${esc(e.summary)}</div>`
                : `<div class="seal">${e.letter}</div>`}
@@ -429,10 +591,10 @@
       <div class="round">${over ? "🏁 모든 봉투 개봉 완료!" : `🌙 ${round}바퀴째 / ${ROUNDS} · 남은 봉투 ${left}장`}${tallyReached() ? ` <button class="tally-btn" data-act="tally">⏳ 현황 보기 <kbd>3</kbd></button>` : ""}</div>
       <div class="order">${S.order.map((ti, k) => `${k ? "<span>›</span>" : ""}<span class="chip ${ti === cur ? "now" : ""}" style="${tStyle(ti)}">${TEAMS[ti].crest} ${esc(TEAMS[ti].name)}</span>`).join("")}</div>
       <div class="keys">
-        ${over ? `<button data-act="toEnd" style="border-color:var(--gold);color:var(--gold);font-size:2.2vh">🏆 결과 보기</button> ` : "봉투 글자키로 선택 · "}
-        <a href="answers.html" target="_blank" rel="noopener" style="color:inherit;border:1px solid #fff5;border-radius:6px;padding:.1em .5em;text-decoration:none">📋 답안지</a> <button data-act="rules">1 규칙</button> <button data-act="items">2 아이템</button>
-        <button data-act="undo">Ctrl+Z 되돌리기</button> <button data-act="sound">${soundOn ? "🔊" : "🔇"}</button>
-        <button data-act="home">⌂</button>
+        ${over ? `<button data-act="toEnd">🏆 결과 보기</button>` : ""}
+        <button data-act="host">🎙 사회자</button> <button data-act="rules">1 규칙</button> <button data-act="items">2 아이템</button>
+        <button data-act="undo">↶ 되돌리기</button> <button data-act="sound" aria-label="소리 켜기/끄기">${soundOn ? "🔊" : "🔇"}</button>
+        <button data-act="home" aria-label="처음 화면">⌂</button>
       </div>`;
   }
 
@@ -447,13 +609,35 @@
     openModal();
   }
 
-  function openModal() { $("#modal").hidden = false; renderModal(); }
+  function syncOverlays() {
+    const rulesOpen = rulesSlide >= 0;
+    $(".screen.active").inert = !!modal || rulesOpen;
+    $("#modal").inert = rulesOpen;
+  }
+
+  function openModal() {
+    $("#modal").hidden = false;
+    syncOverlays();
+    renderModal();
+    if (rulesSlide < 0) $("#modal-panel").focus();
+  }
   function closeModal() {
     stopTimer();
+    clearInterval(rouletteInterval);
+    const env = modal?.env;
     const wasTally = modal && modal.stage === "tally";
     modal = null;
     $("#modal").hidden = true;
-    if (view === "board") { renderGrid(); if (!wasTally) setTimeout(autoTally, 600); }
+    syncOverlays();
+    if (view === "board") {
+      renderGrid();
+      const envelope = $(`#grid [data-arg="${env}"]:not(.open)`);
+      (envelope || (wasTally ? $("[data-act=tally]") : null))?.focus();
+      if (!wasTally) setTimeout(autoTally, 600);
+    } else if (view === "end") {
+      $("#screen-end [data-primary]")?.focus();
+    }
+    save();
   }
 
   function headHTML(label) {
@@ -476,9 +660,9 @@
 
   function teamButtons(list, act, extra = () => "") {
     return `<div class="team-pick">${list.map((i) => `
-      <button class="team-btn ${extra(i).includes("picked") ? "picked" : ""}" style="${tStyle(i)}" data-act="${act}" data-arg="${i}" aria-label="${esc(tName(i))} ${S.scores[i]}점">
+      <button class="team-btn ${extra(i).includes("picked") ? "picked" : ""}" style="${tStyle(i)}" data-act="${act}" data-arg="${i}" ${extra(i).includes("picked") ? "disabled" : ""}>
         <span class="crest">${crest(i)}</span><span>${esc(tName(i))}</span>
-        <span class="s">${S.scores[i]}점</span>${extra(i).replace("picked", "")}
+        ${hiddenMode() ? "" : `<span class="s">${S.scores[i]}점</span>`}${extra(i).replace("picked", "")}
       </button>`).join("")}</div>`;
   }
 
@@ -679,7 +863,10 @@
     if (m.quizNo && m.stage !== "confirm") h = `<div class="qno" title="사회자 답안지 번호">Q${m.quizNo}</div>` + h;
     if (m.itemNo && m.stage !== "confirm") h = `<div class="qno" title="사회자 답안지 번호">아이템 ${m.itemNo}</div>` + h;
     if (m.stage === "tie" && T.tiebreakers.length) h = `<div class="qno">결승 ${(S.tbPtr % T.tiebreakers.length) + 1}</div>` + h;
+    const restoreFocus = P.contains(document.activeElement);
     P.innerHTML = h;
+    if (restoreFocus && rulesSlide < 0) P.focus();
+    save();
   }
 
   /* ---------- 🎰 초성 룰렛 ---------- */
@@ -689,13 +876,15 @@
   const rollConsonant = (kind) => (kind === "pair" ? anyOf(PAIR_CONSONANTS) + anyOf(PAIR_CONSONANTS) : anyOf(CONSONANTS));
   // 문제 글의 {초성} 자리에 룰렛 결과를 넣음
   const withRoll = (text) => esc(text).replace("{초성}", `<span class="roulette" id="roulette">${(modal && modal.roll) || "?"}</span>`);
+  let rouletteInterval = 0;
   function spinRoulette() {
     const m = modal, kind = (m.quiz || m.mission).roulette;
     let k = 0;
-    const iv = setInterval(() => {
+    clearInterval(rouletteInterval);
+    rouletteInterval = setInterval(() => {
       const el = $("#roulette");
-      if (!el || modal !== m) return clearInterval(iv);
-      if (++k > 16) { clearInterval(iv); el.textContent = m.roll; el.classList.add("landed"); sfx.coin(); return; }
+      if (!el || modal !== m || !["quiz", "mission"].includes(m.stage)) return clearInterval(rouletteInterval);
+      if (++k > 16) { clearInterval(rouletteInterval); el.textContent = m.roll; el.classList.add("landed"); sfx.coin(); return; }
       el.textContent = rollConsonant(kind); synthSfx.tick();
     }, 85);
   }
@@ -747,18 +936,30 @@
   /* ---------- 타이머 ---------- */
   let timerIv = 0;
   function makeTimer(sec) { return sec > 0 ? { total: sec, left: sec, running: false } : null; }
+  function timeLeft(timer) {
+    return timer.running ? Math.max(0, (timer.endAt - performance.now()) / 1000) : timer.left;
+  }
+  function pauseTimer() {
+    stopTimer();
+    if (!modal.timer.left) modal.timeout = true;
+    renderModal();
+  }
   function toggleTimer() {
     const t = modal && modal.timer; if (!t || t.left <= 0) return;
-    if (t.running) { t.running = false; stopTimer(); renderModal(); return; }
+    if (t.running) return pauseTimer();
     t.running = true;
     t.endAt = performance.now() + t.left * 1000;
     let lastSec = Math.ceil(t.left);
     clearInterval(timerIv);
     timerIv = setInterval(() => {
       if (!modal || !modal.timer) return stopTimer();
-      t.left = Math.max(0, (t.endAt - performance.now()) / 1000);
+      t.left = timeLeft(t);
       const sec = Math.ceil(t.left);
-      if (sec !== lastSec) { lastSec = sec; if (sec <= 5 && sec > 0) sfx.tick(); }
+      if (sec !== lastSec) {
+        lastSec = sec;
+        if (sec > 0) save(false);
+        if (sec <= 5 && sec > 0) sfx.tick();
+      }
       const num = $("#timer-num"), fill = $("#timer-fill"), box = $("#timer");
       if (num) num.textContent = sec;
       if (fill) fill.style.width = (t.left / t.total) * 100 + "%";
@@ -771,7 +972,14 @@
     }, 100);
     renderModal();
   }
-  function stopTimer() { clearInterval(timerIv); timerIv = 0; }
+  function stopTimer() {
+    if (modal?.timer?.running) {
+      modal.timer.left = timeLeft(modal.timer);
+      modal.timer.running = false;
+    }
+    clearInterval(timerIv);
+    timerIv = 0;
+  }
 
   /* ---------- 모달 동작 ---------- */
   function act(a, arg) {
@@ -780,39 +988,48 @@
       /* 공통 / 화면 */
       case "rules": openRules(0); break;
       case "items": openRules(2); break;
+      case "host": openHost(); break;
       case "undo": undo(); break;
       case "sound": soundOn = !soundOn; toast(soundOn ? "🔊 소리 켬" : "🔇 소리 끔"); if (view === "board") renderStatus(); break;
-      case "home": view = "title"; render(); break;
+      case "home": cancelResultTransitions(); view = "title"; render(); break;
       case "new":
         if (S && S.phase !== "draw" && !confirm("진행 중인 게임 기록이 지워집니다. 새 게임을 시작할까요?")) return;
+        cancelResultTransitions();
         newGame(); view = "draw"; render(); break;
-      case "resume": view = S.phase === "end" ? "end" : S.phase === "board" ? "board" : "draw"; shown = S.scores.slice(); render(); if (view === "board") setTimeout(autoTally, 800); break;
+      case "resume":
+        view = S.phase === "end" ? "end" : S.phase === "board" ? "board" : "draw";
+        shown = S.scores.slice();
+        modal = resumeModal;
+        resumeModal = null;
+        render();
+        if (modal) openModal();
+        else if (view === "board") setTimeout(autoTally, 800);
+        break;
       case "draw": doDraw(); break;
       case "start":
         commit(() => { S.phase = "board"; });
         view = "board"; shown = S.scores.slice(); render();
+        save();
         toast(`첫 순서: ${tName(S.order[0])}`); break;
-      case "toEnd": view = "end"; render(); break;
+      case "toEnd": cancelResultTransitions(); view = "end"; render(); break;
       case "tally": openTally(); break;
       case "openVault": openNextVault(); break;
-      case "toPodium": revealStep = N; S.revealed = true; save(); render(); break;
-      case "toBoard": view = "board"; render(); break;
+      case "toPodium": S.revealed = true; save(); render(); break;
+      case "toBoard": cancelResultTransitions(); view = "board"; render(); break;
       case "pick": pickEnvelope(+arg); break;
-      case "adj": {
-        const [ti, dir] = arg.split(":").map(Number);
-        commit(() => { S.scores[ti] = clamp0(S.scores[ti] + dir * C.manualAdjustStep); S.log.push({ t: "adj", team: ti, d: dir * C.manualAdjustStep }); });
-        renderScoreboard(); break;
-      }
 
       /* 봉투 */
       case "cancel": closeModal(); break;
       case "openEnv": {
+        if (m?.stage !== "confirm") break;
+        m.stage = "opening";
+        $("#modal-panel [data-act=openEnv]").disabled = true;
         const env = S.envs[m.env];
         const big = $("#big-env"); big.classList.remove("hover-bob"); big.classList.add("opening");
         big.querySelector(".note").textContent = env.type === "item" ? "🎁" : TYPE_ICON[env.type];
         sfx.open();
         setTimeout(() => {
-          if (modal !== m) return;
+          if (modal !== m || m.stage !== "opening") return;
           burstOn(big, "#e8c46a", 40);
           if (env.type === "quiz") {
             const qn = T.quizzes.length;
@@ -960,8 +1177,14 @@
     closeModal();
     renderBoard();
     if (S.turn >= TOTAL) {
-      setTimeout(() => { toast("🏁 24개 봉투를 모두 열었어요! 결과 발표!"); }, 600);
-      setTimeout(() => { revealStep = 0; view = "end"; render(); }, 2600);
+      toast("🏁 24개 봉투를 모두 열었어요! 결과 발표!");
+      endTransition = setTimeout(() => {
+        endTransition = 0;
+        if (view === "board" && S.phase === "end" && !modal && rulesSlide < 0) {
+          view = "end";
+          render();
+        }
+      }, 2600);
     } else {
       toast(`다음 차례: ${TEAMS[curTeam()].crest} ${tName(curTeam())}`);
       setTimeout(autoTally, 1800);   // n바퀴 끝 → 중간 집계
@@ -974,14 +1197,24 @@
     // 동점은 같은 순위
     const rank = {};
     idx.forEach((ti, k) => { rank[ti] = k > 0 && S.scores[ti] === S.scores[idx[k - 1]] ? rank[idx[k - 1]] : k + 1; });
+    const tied = topTied();
+    if (tied.length > 1 && tied.includes(S.tieWinner)) {
+      idx.splice(idx.indexOf(S.tieWinner), 1);
+      idx.unshift(S.tieWinner);
+      for (const team of tied) rank[team] = team === S.tieWinner ? 1 : 2;
+    }
     return { idx, rank };
   }
   function topTied() {
     const max = Math.max(...S.scores);
     return range(N).filter((i) => S.scores[i] === max);
   }
+  function hasTieWinner() {
+    return topTied().includes(S.tieWinner);
+  }
   /* ---------- 🔐 금고 오픈 (비공개 모드 결과 발표) ---------- */
   function renderVaultReveal() {
+    const revealStep = S.revealStep || 0;
     const { idx, rank } = standings();
     const order = idx.slice().reverse();               // 가장 적게 모은 팀부터
     const opened = new Set(order.slice(0, revealStep));
@@ -1008,23 +1241,26 @@
           ? `<button class="btn big gold" data-act="openVault" data-primary>🔓 ${N - revealStep === 2 ? "1·2위 금고 동시 오픈!" : `${rank[next]}위 금고 열기`} <kbd>Enter</kbd></button>`
           : `<button class="btn big gold" data-act="toPodium" data-primary>🏆 시상식 보기 <kbd>Enter</kbd></button>`}
         <button class="btn ghost" data-act="toBoard">게임판 보기</button>
+        <button class="btn ghost" data-act="host">🎙 사회자</button>
         <button class="btn ghost" data-act="undo">↶ 되돌리기</button>
       </div>`;
   }
-  let vaultBusy = false;
   function openNextVault() {
-    if (revealStep >= N || vaultBusy) return;
-    vaultBusy = true;
+    const revealStep = S.revealStep || 0;
+    if (revealStep >= N || vaultTransition) return;
     // 마지막 두 금고(1·2위)는 동시에 — 하나만 남기면 1등이 들통나니까
     const order = standings().idx.slice().reverse();
     const opening = order.slice(revealStep, N - revealStep === 2 ? N : revealStep + 1);
     const btn = document.querySelector('[data-act="openVault"]'); if (btn) btn.disabled = true;
     opening.forEach((ti) => document.querySelector(`.vault-card[data-team="${ti}"]`)?.classList.add("shaking"));
     sfx.drum(); if (opening.length > 1) setTimeout(sfx.drum, 900);
-    setTimeout(() => {
-      vaultBusy = false;
-      revealStep += opening.length;
+    vaultTransition = setTimeout(() => {
+      vaultTransition = 0;
+      if (view !== "end" || S.phase !== "end") return;
+      S.revealStep = revealStep + opening.length;
+      save();
       renderVaultReveal();
+      $("#screen-end [data-primary]")?.focus();
       sfx.vault();
       opening.forEach((ti) => {
         const amt = $("#va-" + ti); if (amt) countUp(amt, 0, S.scores[ti]);
@@ -1032,7 +1268,7 @@
         if (c2) burstOn(c2, "#ffd76a", 46);
       });
       for (let k = 0; k < 5; k++) setTimeout(sfx.coin, 300 + k * 140);
-      if (revealStep === N) setTimeout(() => { sfx.fanfare(); goldConfetti(true); }, 900);
+      if (S.revealStep === N) setTimeout(() => { if (view === "end" && S.revealStep === N) { sfx.fanfare(); goldConfetti(true); } }, 900);
     }, opening.length > 1 ? 1900 : 1000);
   }
 
@@ -1040,8 +1276,8 @@
     if (hiddenMode()) { renderVaultReveal(); return; }
     const { idx, rank } = standings();
     const tied = topTied();
-    const isTie = tied.length > 1 && S.tieWinner === null;
-    const winner = tied.length === 1 ? tied[0] : S.tieWinner;
+    const isTie = tied.length > 1 && !hasTieWinner();
+    const winner = isTie ? null : tied.length === 1 ? tied[0] : S.tieWinner;
     // 시상대 배치: 2등 1등 3등 4등…
     const layout = N >= 3 ? [idx[1], idx[0], idx[2], ...idx.slice(3)] : idx;
     const heights = [46, 38, 31, 25, 22, 20];
@@ -1050,8 +1286,7 @@
       ${isTie ? `<div class="tie-note">${tied.map((i) => esc(tName(i))).join(" · ")} — 결승 문제 1개로 우승팀을 가립니다</div>` : ""}
       <div class="podium">
         ${layout.map((ti) => {
-          let r = rank[ti];
-          if (!isTie && S.tieWinner !== null && tied.includes(ti)) r = ti === S.tieWinner ? 1 : 2;
+          const r = rank[ti];
           const h = heights[Math.min(r - 1, heights.length - 1)];
           return `<div class="col ${ti === winner && !isTie ? "winner" : ""}" style="${tStyle(ti)}">
             ${ti === winner && !isTie ? `<div class="crown">👑</div>` : ""}
@@ -1066,6 +1301,7 @@
       <div class="end-actions">
         ${isTie ? `<button class="btn big steal" data-act="tieOpen" data-primary>⚡ 동점 결승 문제</button>` : ""}
         <button class="btn ghost" data-act="toBoard">게임판 보기</button>
+        <button class="btn ghost" data-act="host">🎙 사회자</button>
         <button class="btn ghost" data-act="undo">↶ 되돌리기</button>
         <button class="btn ghost" data-act="new">새 게임</button>
       </div>`;
@@ -1096,13 +1332,12 @@
   }
   // 중간 집계를 아직 안 봤으면 띄움. 다른 창이 열려 있으면 그 창이 닫힐 때 다시 시도
   function autoTally() {
-    if (!tallyReached() || S.tallyShown) return;
-    if (modal) return;   // closeModal() 에서 다시 부름
+    if (view !== "board" || !tallyReached() || S.tallyShown || modal || rulesSlide >= 0) return;
     openTally();
   }
   function openTally() {
     if (modal) return;
-    S.tallyShown = true; save();
+    S.tallyShown = true;
     modal = { stage: "tally", env: -1, team: 0 };
     openModal();
     sfx.sparkle();
@@ -1118,8 +1353,7 @@
   function slides() {
     const rp = C.mission.rankPoints;
     return [
-      `<div class="slide parchment">
-        <h2>✉️ 게임 방법 <small>HOW TO PLAY</small></h2>
+      `<h2>✉️ 게임 방법 <small>HOW TO PLAY</small></h2>
         <ul>
           <li><span class="b">🏰</span><span><em>${N}개 기숙사</em> 팀 대결! (팀당 ${C.membersPerTeam}명)</span></li>
           <li><span class="b">🦉</span><span>A~X, <em>${TOTAL}개의 부엉이 편지</em> 중 하나를 골라요</span></li>
@@ -1129,10 +1363,8 @@
           ${C.hiddenScores !== false ? `<li><span class="b">🔐</span><span>점수는 <em>잠긴 금고</em>에 비밀!${tallyRound() ? ` ${tallyRound()}바퀴 뒤 <em>⏳ 모래시계</em>로 살짝 공개` : ""}</span></li>` : ""}
           <li><span class="b">🏆</span><span>마지막에 금고 오픈! 가장 많이 모은 팀 우승 · 동점이면 <em>결승 문제</em></span></li>
         </ul>
-        <div class="host-note">👑 사회자 재량으로 <b>가산점·감점</b> 가능! <b>사회자에게 잘 보이는 것은 필수!!</b> 😎</div>
-      </div>`,
-      `<div class="slide parchment">
-        <h2>📜 퀴즈 & ⚔️ 미션 <small>QUIZ & MISSION</small></h2>
+        <div class="host-note">👑 사회자 재량으로 <b>가산점·감점</b> 가능! <b>사회자에게 잘 보이는 것은 필수!!</b> 😎</div>`,
+      `<h2>📜 퀴즈 & ⚔️ 미션 <small>QUIZ & MISSION</small></h2>
         <div class="cols">
           <div class="box">
             <h3>📜 퀴즈</h3>
@@ -1151,10 +1383,8 @@
               <li><span class="b">🎁</span><span>봉투 고른 팀이 1등하면 <em>보너스 +${C.mission.pickerWinBonus}점</em></span></li>
             </ul>
           </div>
-        </div>
-      </div>`,
-      `<div class="slide parchment">
-        <h2>🎁 아이템 효과표 <small>MAGIC ITEMS</small></h2>
+        </div>`,
+      `<h2>🎁 아이템 효과표 <small>MAGIC ITEMS</small></h2>
         <table class="items">${ITEM_KEYS.map((k) => `<tr><td>${itemIcon(k)}</td><td>${esc(C.items[k].name)}</td><td>${esc(itemShort(k))}</td></tr>`).join("")}</table>
         <div class="foot">
           ${ITEM_KEYS.every(itemNeedsQuiz)
@@ -1162,23 +1392,38 @@
                ${itemQuizCfg().allowPass !== false ? `<span>🔄 열기 전에 <b>다른 팀에게 넘길 수도</b> 있어요!</span>` : ""}`
             : `<span>🎯 ${ITEM_KEYS.filter(itemNeedsQuiz).map((k) => C.items[k].icon).join("")} <b>상식 문제를 맞혀야</b> 받음 (틀리면 스틸!)</span>
                <span>💥 ${ITEM_KEYS.filter((k) => !itemNeedsQuiz(k)).map((k) => C.items[k].icon).join("")} <b>즉시 발동</b></span>`}
-          <span>🛡️ <b>0점 아래로</b> 안 내려가요</span></div>
-      </div>`,
+          <span>🛡️ <b>0점 아래로</b> 안 내려가요</span></div>`,
     ];
   }
-  function openRules(i) { rulesSlide = i; $("#rules").hidden = false; renderRules(); }
-  function closeRules() { rulesSlide = -1; $("#rules").hidden = true; }
+  function openRules(i) {
+    rulesFocus = document.activeElement;
+    rulesSlide = i;
+    if (modal?.timer?.running) pauseTimer();
+    $("#rules").hidden = false;
+    syncOverlays();
+    renderRules();
+  }
+  function closeRules() {
+    rulesSlide = -1;
+    $("#rules").hidden = true;
+    syncOverlays();
+    if (rulesFocus?.isConnected) rulesFocus.focus();
+    else if (modal) $("#modal-panel").focus();
+    rulesFocus = null;
+    setTimeout(autoTally, 300);
+  }
   function renderRules() {
     const all = slides();
     rulesSlide = Math.max(0, Math.min(all.length - 1, rulesSlide));
-    $("#rules-panel").innerHTML = all[rulesSlide].replace(/<\/div>\s*$/, `
+    $("#rules-panel").innerHTML = `<div class="slide parchment"><div class="slide-body">${all[rulesSlide]}</div>
       <div class="slide-nav">
-        <button data-r="prev">◀</button>
+        <button data-r="prev" aria-label="이전 규칙" ${rulesSlide === 0 ? "disabled" : ""}>◀</button>
         ${all.map((_, k) => `<span class="dot ${k === rulesSlide ? "on" : ""}"></span>`).join("")}
-        <button data-r="next">▶</button>
+        <button data-r="next" aria-label="다음 규칙">▶</button>
         <span>← → 넘기기 · Esc 닫기</span>
         <button data-r="close">✕ 닫기</button>
-      </div></div>`);
+      </div></div>`;
+    $("#rules-panel").focus();
   }
 
   /* ====================== 입력 ====================== */
@@ -1200,19 +1445,29 @@
     else document.documentElement.requestFullscreen?.().catch(() => toast("F11 키로 전체화면을 켜 주세요"));
   }
 
-  // 사회자 몰래 보기: Shift 를 누르고 있는 동안만 실제 점수 표시
-  document.addEventListener("keyup", (ev) => { if (ev.key === "Shift") document.body.classList.remove("peek"); });
-  window.addEventListener("blur", () => document.body.classList.remove("peek"));
+  function keepDialogFocus(ev, panel) {
+    const buttons = [...panel.querySelectorAll("button:not(:disabled), a[href]")];
+    const first = buttons[0] || panel;
+    const last = buttons.at(-1) || panel;
+    const active = document.activeElement;
+    if (!buttons.includes(active) || active === (ev.shiftKey ? first : last)) {
+      ev.preventDefault();
+      (ev.shiftKey ? last : first).focus();
+    }
+  }
 
   document.addEventListener("keydown", (ev) => {
     ac();
     const k = ev.key;
-    if (k === "Shift") { document.body.classList.add("peek"); return; }
+    if (ev.repeat && (k === "Enter" || k === " " || k.toLowerCase() === "z")) { ev.preventDefault(); return; }
     if ((ev.ctrlKey || ev.metaKey) && (k === "z" || k === "Z")) { ev.preventDefault(); if (rulesSlide >= 0) closeRules(); undo(); return; }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const focusedControl = document.activeElement.closest("button, a[href]");
 
     // 규칙 안내가 열려 있을 때
     if (rulesSlide >= 0) {
+      if (k === "Tab") return keepDialogFocus(ev, $("#rules-panel"));
+      if ((k === " " || k === "Enter") && focusedControl) return;
       if (k === "ArrowRight" || k === "PageDown" || k === " " || k === "Enter") { ev.preventDefault(); if (rulesSlide >= slides().length - 1) closeRules(); else { rulesSlide++; renderRules(); } }
       else if (k === "ArrowLeft" || k === "PageUp") { ev.preventDefault(); rulesSlide--; renderRules(); }
       else if (k === "Escape" || k === "1") closeRules();
@@ -1226,12 +1481,15 @@
     if (k === "9") { act("sound"); return; }
 
     if (modal) {
-      if (k === "Escape" && (modal.stage === "confirm" || modal.stage === "tie" || modal.stage === "tally")) { closeModal(); return; }
+      if (k === "Tab") return keepDialogFocus(ev, $("#modal-panel"));
+      if (k === "Escape" && ["confirm", "opening", "tie", "tally"].includes(modal.stage)) { closeModal(); return; }
+      if ((k === " " || k === "Enter") && focusedControl) return;
       if (k === " ") { ev.preventDefault(); if (modal.timer) toggleTimer(); return; }
       if (k === "Enter") { ev.preventDefault(); const p = document.querySelector("#modal-panel [data-primary]"); if (p) p.click(); return; }
       return;
     }
     if (k === "Enter") {
+      if (focusedControl) return;
       const p = document.querySelector(".screen.active [data-primary]");
       if (p && !p.disabled) { ev.preventDefault(); p.click(); }
       return;
@@ -1244,8 +1502,8 @@
   /* ====================== 시작 ====================== */
   checkMix();
   load();
-  if (S && !S.tickets) S.tickets = range(N).map(() => 0);
-  if (S && (!S.itemQuizOrder || S.itemQuizOrder.length !== (T.itemQuizzes || []).length)) { S.itemQuizOrder = shuffle(range((T.itemQuizzes || []).length)); S.itemQuizPtr = S.itemQuizPtr || 0; }
+  ensureSaveDefaults();
   if (S) shown = S.scores.slice();
+  window.addEventListener("pagehide", () => { if (modal?.timer?.running) save(false); });
   render();
 })();

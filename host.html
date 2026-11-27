@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>사회자 화면 · 호그와트 부엉이 편지</title>
+  <link rel="stylesheet" href="vendor/fonts.css">
+  <link rel="stylesheet" href="host.css">
+  <script src="config.js" defer></script>
+  <script src="host.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <div>
+        <p class="eyebrow">호그와트 부엉이 편지</p>
+        <h1>사회자 화면</h1>
+        <p id="connection" role="status">게임 화면에 연결하는 중…</p>
+      </div>
+      <a class="button secondary" href="answers.html" target="_blank" rel="noopener">전체 답안지 ↗</a>
+    </header>
+
+    <section aria-labelledby="scores-heading" class="scores-section">
+      <div class="section-heading">
+        <h2 id="scores-heading">점수 현황</h2>
+        <span id="game-progress"></span>
+      </div>
+      <div id="teams" class="teams"></div>
+    </section>
+
+    <div class="workspace">
+      <section class="card" aria-labelledby="adjust-heading">
+        <h2 id="adjust-heading">점수 보정</h2>
+        <form id="adjustment">
+          <fieldset id="adjust-fields" disabled>
+            <label for="team">팀</label>
+            <select id="team" required></select>
+            <label for="points">가산·감점</label>
+            <div class="quantity">
+              <button class="secondary" type="button" id="minus-step"></button>
+              <input id="points" type="number" step="1" placeholder="예: -5 또는 10" required>
+              <button class="secondary" type="button" id="plus-step"></button>
+            </div>
+            <label for="reason">사유 <span class="muted">(선택)</span></label>
+            <input id="reason" maxlength="100" placeholder="예: 팀워크 보너스">
+            <output id="preview" for="team points"></output>
+            <button id="apply" type="submit" disabled>점수 적용</button>
+          </fieldset>
+        </form>
+        <p id="feedback" role="status"></p>
+      </section>
+
+      <div class="side">
+        <section class="card" aria-labelledby="question-heading">
+          <div class="section-heading">
+            <h2 id="question-heading">현재 문제</h2>
+            <span id="question-label"></span>
+          </div>
+          <p id="question">열린 문제가 없어요.</p>
+          <p id="answer" hidden></p>
+        </section>
+        <section class="card" aria-labelledby="log-heading">
+          <div class="section-heading">
+            <h2 id="log-heading">최근 점수 변경</h2>
+            <button class="secondary" id="undo" type="button" disabled>보정 되돌리기</button>
+          </div>
+          <ol id="log"></ol>
+          <p id="empty-log" class="muted">기록이 없어요.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

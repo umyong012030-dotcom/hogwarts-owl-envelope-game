@@ -1,0 +1,72 @@
+:root {
+  color-scheme: dark;
+  font-family: "Malgun Gothic", "맑은 고딕", system-ui, sans-serif;
+  color: #fcf1d6;
+  background: #101426;
+  --gold: #f2ce78;
+  --muted: #c3bdba;
+  --line: #46443e;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at top left, #242944, #101426 52%);
+}
+main { max-width: 1060px; margin: auto; padding: clamp(18px, 4vw, 40px); }
+header, .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.masthead { border-bottom: 1px solid var(--line); padding-bottom: 18px; }
+h1, h2, p { margin: 0; }
+h1 { font: 700 clamp(28px, 5vw, 43px)/1.15 "Gowun Batang", serif; }
+h2 { font-size: 19px; }
+.eyebrow { color: var(--gold); font-size: 13px; margin-bottom: 6px; }
+#connection { color: var(--muted); margin-top: 10px; font-size: 14px; }
+#connection[data-connected="true"] { color: #a3d9b4; }
+.scores-section { margin-block: 22px; }
+.section-heading { margin-bottom: 12px; }
+#game-progress, #question-label, .muted { color: var(--muted); font-size: 14px; }
+.teams { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.team {
+  min-height: 104px;
+  padding: 12px;
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--team-color);
+  border-radius: 12px;
+  background: #202438;
+}
+.team.current { outline: 2px solid var(--gold); outline-offset: -2px; }
+.team-name { font-weight: 700; }
+.team strong { color: var(--gold); font-size: clamp(20px, 4vw, 30px); overflow-wrap: anywhere; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; align-items: start; }
+.side { display: grid; gap: 14px; }
+.card { padding: clamp(14px, 3vw, 22px); border: 1px solid var(--line); border-radius: 14px; background: #191e32; }
+fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
+label { margin-top: 7px; font-size: 14px; font-weight: 700; }
+button, .button, select, input {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #767381;
+  border-radius: 8px;
+  padding: 8px 10px;
+  min-height: 38px;
+}
+input, select { width: 100%; min-width: 0; background: #101426; }
+button, .button { text-decoration: none; background: var(--gold); color: #241906; font-weight: 700; cursor: pointer; }
+button.secondary, .button.secondary { background: #24293e; color: #fcf1d6; }
+:focus-visible { outline: 2px solid #ffe4a5; outline-offset: 2px; }
+:disabled { opacity: .52; cursor: default; }
+.quantity { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; }
+#preview, #answer { padding: 10px; border-radius: 8px; background: #2d2930; color: #ffe1a0; white-space: pre-line; overflow-wrap: anywhere; }
+#feedback { margin-top: 8px; min-height: 1.4em; color: #ffe1a0; font-size: 14px; }
+#question { line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+#answer { margin-top: 8px; }
+#log { margin: 0; padding-left: 20px; max-height: 165px; overflow: auto; }
+#log li { padding-block: 4px; overflow-wrap: anywhere; }
+#undo { font-size: 13px; }
+@media (max-width: 640px) {
+  .teams { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+}

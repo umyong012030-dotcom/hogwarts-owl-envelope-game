@@ -162,14 +162,6 @@ kbd {
   position: absolute; top: .6vh; left: .6vw; font-family: var(--font-en); font-weight: 800;
   font-size: 1.8vh; background: #0007; color: var(--gold-soft); padding: .1em .55em; border-radius: 8px;
 }
-.team-card .adj {
-  position: absolute; right: .4vw; bottom: .4vh; display: flex; gap: .3vw; opacity: 0; transition: opacity .2s;
-}
-.team-card:hover .adj { opacity: 1; }
-.team-card .adj button {
-  font-family: var(--font-ui); font-size: 1.6vh; border-radius: 6px; border: 1px solid #fff8;
-  background: #0008; color: #fff; padding: .05em .5em;
-}
 .team-card .delta {
   position: absolute; right: 1.2vw; top: 1vh; font-family: var(--font-en); font-weight: 800; font-size: 3.4vh;
   pointer-events: none; animation: rise 1.6s ease-out forwards;
@@ -230,15 +222,15 @@ kbd {
 }
 
 #statusbar {
-  flex: none; height: 6.5vh; display: flex; align-items: center; justify-content: space-between; gap: 2vw;
-  border-top: 1px solid #e8c46a33; font-family: var(--font-ui); font-size: 2.1vh; color: #e8dcc0; padding: 0 .5vw;
+  flex: none; min-height: 6.5vh; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px;
+  border-top: 1px solid #e8c46a33; font-family: var(--font-ui); font-size: clamp(12px, 1.8vh, 18px); color: #e8dcc0; padding: 8px .5vw;
 }
-#statusbar .round { font-family: var(--font-ko); font-size: 2.8vh; color: var(--gold); white-space: nowrap; }
-#statusbar .order { display: flex; align-items: center; gap: .5vw; flex-wrap: nowrap; }
+#statusbar .round { font-family: var(--font-ko); font-size: clamp(16px, 2.6vh, 28px); color: var(--gold); display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+#statusbar .order, #statusbar .keys { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; }
 #statusbar .chip { padding: .15em .7em; border-radius: 999px; background: var(--color); border: 2px solid transparent; color: #fff; white-space: nowrap; }
 #statusbar .chip.now { border-color: var(--gold); box-shadow: 0 0 10px var(--gold); }
-#statusbar .keys { opacity: .6; font-size: 1.7vh; white-space: nowrap; }
-#statusbar .keys button { background: none; border: 1px solid #fff5; color: inherit; border-radius: 6px; font-size: 1.7vh; padding: .1em .5em; }
+#statusbar .keys button { background: none; border: 1px solid #fff6; color: inherit; border-radius: 6px; font-size: inherit; padding: .22em .6em; }
+#statusbar .keys button:is([data-act="host"], [data-act="toEnd"]) { color: var(--gold-soft); border-color: var(--gold-deep); }
 
 /* ---------- 오버레이/모달 ---------- */
 .overlay {
@@ -369,9 +361,11 @@ kbd {
 /* ---------- 규칙 안내 ---------- */
 .rules-wrap { width: 100vw; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4vh 5vw; }
 .slide {
-  width: 100%; height: 100%; border-radius: 26px; padding: 5vh 5vw 9vh; display: flex; flex-direction: column; gap: 3vh;
+  width: 100%; height: 100%; border-radius: 26px; padding: 3vh 4vw 2vh; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 2vh;
   animation: unfold .4s ease-out; position: relative;
 }
+.slide-body { min-width: 0; overflow: auto; padding: 6px 6px 12px; display: flex; flex-direction: column; gap: 2.4vh; }
+.slide-body > * { flex-shrink: 0; }
 .slide h2 { margin: 0; font-size: 7vh; display: flex; align-items: baseline; gap: 1.2vw; }
 .slide h2 small { font-family: var(--font-en); font-size: 2.6vh; color: var(--gold-deep); letter-spacing: .2em; }
 .slide ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2.2vh; }
@@ -386,12 +380,13 @@ kbd {
 .slide table.items { width: 100%; border-collapse: separate; border-spacing: 0 .6vh; }
 .slide table.items td { font-size: 3.9vh; padding: .3vh 1.4vw; line-height: 1.2; background: #ffffff66; }
 .slide table.items td:first-child { border-radius: 14px 0 0 14px; font-size: 5vh; width: 1%; text-align: center; }
-.slide table.items td:last-child { border-radius: 0 14px 14px 0; color: var(--seal); font-weight: 800; text-align: right; white-space: nowrap; }
+.slide table.items td:last-child { border-radius: 0 14px 14px 0; color: var(--seal); font-weight: 800; text-align: right; }
 .slide .foot { margin-top: auto; font-size: 3.2vh; color: var(--ink-soft); display: flex; gap: 2vw; justify-content: center; flex-wrap: wrap; }
-.slide-nav { position: absolute; left: 0; right: 0; bottom: 2.2vh; display: flex; justify-content: center; align-items: center; gap: 1.5vw; font-family: var(--font-ui); font-size: 2vh; color: var(--ink-soft); }
+.slide-nav { display: flex; justify-content: center; align-items: center; gap: 8px 1.5vw; flex-wrap: wrap; font-family: var(--font-ui); font-size: 2vh; color: var(--ink-soft); }
 .slide-nav .dot { width: 1.4vh; height: 1.4vh; border-radius: 50%; background: #5b442644; }
 .slide-nav .dot.on { background: var(--gold-deep); }
 .slide-nav button { background: none; border: 1px solid #5b442666; border-radius: 8px; color: var(--ink); font-size: 2.2vh; padding: .1em .8em; }
+.slide-nav button:disabled { opacity: .45; }
 
 /* ---------- 종료 ---------- */
 #screen-end { flex-direction: column; align-items: center; justify-content: center; gap: 3vh; }
@@ -461,10 +456,6 @@ kbd {
 .team-card .vault { display: none; }
 body.hide-scores .team-card .score.real { display: none; }
 body.hide-scores .team-card .vault { display: grid; }
-body.hide-scores.peek .team-card .score.real { display: block; }
-body.hide-scores.peek .team-card .vault { display: none; }
-body.hide-scores .team-btn .s { visibility: hidden; }
-body.hide-scores.peek .team-btn .s { visibility: visible; }
 .vault {
   position: relative; place-items: center; width: 10vh; height: 10vh; border-radius: 1.4vh;
   background: linear-gradient(145deg, #6b6f78, #3a3d44 60%, #2a2c31);
@@ -577,7 +568,7 @@ body.hide-scores.peek .team-btn .s { visibility: visible; }
 
 /* ⏳ 현황 보기 버튼 (3바퀴 이후 게임판 아래) */
 #statusbar .tally-btn {
-  margin-left: .8vw; font-family: var(--font-ko); font-size: 2.2vh; font-weight: 800; cursor: pointer;
+  font-family: var(--font-ko); font-size: clamp(14px, 2.2vh, 23px); font-weight: 800; cursor: pointer;
   color: #2a1c0e; background: linear-gradient(#f1d27e, #b8892f); border: 2px solid #fff3c4; border-radius: 999px; padding: .1em .9em;
 }
 #statusbar .tally-btn kbd { font-size: .8em; }
@@ -591,3 +582,57 @@ body.hide-scores.peek .team-btn .s { visibility: visible; }
   background: linear-gradient(#5a28b8, #2e1266); box-shadow: inset 0 0 0 .08em #e8c46a, 0 .1em .3em #0006;
 }
 .roulette.landed { animation: pop .45s ease-out; background: linear-gradient(#9c1c1c, #520808); }
+
+button:focus-visible, a:focus-visible { outline: 3px solid #f6e3a8; outline-offset: 3px; }
+.parchment :is(button, a):focus-visible { outline-color: #6d2c12; }
+#modal-panel:focus, #rules-panel:focus { outline: none; }
+
+@media (max-aspect-ratio: 3/2) {
+  .team-card .crest { font-size: min(6vh, 4.5vw); }
+  .team-card .tname { font-size: min(3.2vh, 2.4vw); }
+  .team-card .vault { width: min(10vh, 6vw); height: min(10vh, 6vw); }
+  .slide ul { gap: 1.6vh; }
+  .slide li { font-size: min(4.2vh, 2.85vw); }
+  .slide table.items td, .slide .host-note { font-size: min(3.9vh, 2.7vw); }
+}
+
+@media (max-width: 680px) {
+  #screen-title, #screen-draw, #screen-board, #screen-end { overflow: auto; padding: 12px; }
+  #screen-title, #screen-draw, #screen-end { justify-content: safe center; }
+  .title-main { font-size: clamp(36px, 10vw, 68px); }
+  .title-hint { position: static; }
+  .draw-row, .draw-actions, .vaults, .hourglasses, .podium { justify-content: center; flex-wrap: wrap; }
+  .draw-card { width: 38vw; height: 26vh; }
+  .draw-card .tname { font-size: clamp(15px, 4vw, 23px); }
+  #scoreboard { height: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .team-card { min-height: 64px; padding: 15px 6px 6px; }
+  .team-card .crest, .team-card .tname { font-size: clamp(13px, 3.5vw, 21px); }
+  .team-card .vault { width: 32px; height: 32px; }
+  .vault-lock { font-size: 16px; }
+  .team-card .score { font-size: 26px; }
+  .team-card .pip { width: 7px; height: 7px; border-width: 1px; }
+  .team-card.current::after, .team-card .order-tag { font-size: 10px; }
+  #grid { min-height: 260px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(6, 1fr); gap: 6px; padding: 4px; }
+  .env .seal { font-size: 19px; width: 32px; height: 32px; }
+  .env.open .seal { font-size: 16px; }
+  .env .opened-info { font-size: 10px; }
+  #statusbar .order, #statusbar .keys { font-size: 12px; }
+  .panel { width: 95vw; }
+  .panel .head, .panel .hint, .panel .sub { font-size: clamp(15px, 3.5vw, 23px); }
+  .panel .kind, .panel .mission-title { font-size: clamp(24px, 6vw, 38px); }
+  .panel .question, .panel .mission-desc { font-size: clamp(20px, 5.5vw, 32px); }
+  .slide .cols { grid-template-columns: 1fr; }
+  .slide h2 { font-size: clamp(25px, 7vw, 40px); flex-wrap: wrap; }
+  .slide h2 small { font-size: 12px; }
+  .slide li, .slide table.items td, .slide .foot, .slide .host-note { font-size: clamp(15px, 3.8vw, 22px); }
+  .slide .host-note { border-radius: 12px; }
+  .slide .box h3 { font-size: 25px; }
+  .slide .box li, .slide .steal-note, .slide-nav { font-size: 15px; }
+  .hourglasses { display: grid; grid-template-columns: repeat(2, auto); }
+  .hg-glass { width: 66px; }
+  .end-title { font-size: clamp(28px, 8vw, 45px); text-align: center; }
+  .tie-note { font-size: 20px; text-align: center; }
+  .vault-card, .podium .stand { width: min(36vw, 155px); min-width: 0; }
+  .vault-card .tname, .podium .tname { font-size: 18px; }
+  .big-vault { width: 64px; height: 64px; }
+}

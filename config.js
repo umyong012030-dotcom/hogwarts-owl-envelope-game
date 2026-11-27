@@ -19,7 +19,7 @@ window.GAME_CONFIG = {
   membersPerTeam: 10,   // 규칙 안내에 표시만 함
 
   // 🔐 비공개 점수: 게임 중엔 점수를 잠긴 금고로만 보여주고, 마지막에 금고를 하나씩 열어 공개
-  //    (게임 중 사회자 확인용: 노트북에서 Shift 키를 누르고 있는 동안만 점수가 보임)
+  //    실제 점수는 사회자 창에서 확인할 수 있습니다.
   hiddenScores: true,
   // ⏳ 중간 집계: 이 바퀴가 끝나면 숫자 없이 보석 모래시계로 대략적인 차이만 보여줌 (0 = 끔)
   midTallyAfterRound: 3,
@@ -72,7 +72,7 @@ window.GAME_CONFIG = {
   // true: 퀴즈/미션을 content.js 순서대로 꺼냄 / false: 무작위
   questionsInOrder: false,
 
-  manualAdjustStep: 5,  // 점수판 +/- 버튼 한 번에 바뀌는 점수
+  manualAdjustStep: 5,  // 사회자 점수 보정의 빠른 입력 단위
   sound: true,          // 효과음 (9 키로 켜고 끄기)
   soundVolume: 0.45,    // 합성음 크기 (0~1)
   soundFileVolume: 0.2, // 다운로드한 효과음 파일 크기 (0~1). 파일이 원래 커서 따로 작게 둠
