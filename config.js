@@ -41,13 +41,14 @@ window.GAME_CONFIG = {
   // 아이템 봉투  (count = 24장 중 몇 장 넣을지, value = 효과 숫자)
   items: {
     butterbeer: { name: "버터맥주",        icon: "🍺", count: 2, value: 20, desc: "따끈한 버터맥주 한 잔! 점수를 얻는다." },        // +value점
-    felix:      { name: "펠릭스 펠리시스", icon: "🧪", count: 2, value: 50, desc: "행운의 물약! 엄청난 행운이 쏟아진다." },          // +value점 (대박 아이템)
-    curse:      { name: "저주 주문",       icon: "⚡", count: 2, value: 20, desc: "공격할 팀을 직접 골라 점수를 깎는다." },        // 고른 팀 -value점
-    polyjuice:  { name: "폴리주스 마법약", icon: "🔄", count: 2,            desc: "마시면 다른 사람으로 변신! 고른 팀과 점수를 통째로 바꾼다." },     // 고른 팀과 점수 맞바꾸기
-    timeturner: { name: "시간 돌리개",     icon: "⏳", count: 2,            desc: "보관했다가 다른 팀 문제가 열리면 꺼내 써서 먼저 답하는 스틸권!" },    // 보유형 아이템
-    dementor:   { name: "디멘터",          icon: "👻", count: 1, value: 40, desc: "디멘터가 행복을 빨아들였다… 점수를 잃는다." },     // 우리 팀 -value점
+    felix:      { name: "펠릭스 펠리시스", icon: "🧪", count: 1, value: 35, desc: "행운의 물약! 엄청난 행운이 쏟아진다." },          // +value점 (대박 아이템)
+    curse:      { name: "저주 주문",       icon: "⚡", count: 3, value: 20, desc: "공격할 팀을 직접 골라 점수를 깎는다." },        // 고른 팀 -value점
+    polyjuice:  { name: "폴리주스 마법약", icon: "🔄", count: 1,            desc: "마시면 다른 사람으로 변신! 고른 팀과 점수를 통째로 바꾼다." },     // 고른 팀과 점수 맞바꾸기
+    timeturner: { name: "시간 돌리개",     icon: "⏳", count: 2, exchangePoints: 10, desc: "보관했다가 다른 팀 문제가 열리면 꺼내 써서 먼저 답하는 스틸권!" },
+    dementor:   { name: "디멘터",          icon: "👻", count: 2, value: 25, desc: "디멘터가 행복을 빨아들였다… 점수를 잃는다." },     // 우리 팀 -value점
     cloak:      { name: "투명 망토",       icon: "🧥", count: 1,            desc: "망토 속엔 아무것도 없었다." },                    // 꽝
   },
+  protection: { name: "프리테고", icon: "🛡️", exchangePoints: 10 }, // 봉투 밖에서 팀마다 1장 지급
 
   // 🎁 아이템 찬스: 아래 아이템은 상식 문제(content.js의 itemQuizzes)를 먼저 풀어야 함.
   // 맞힌 팀이 봉투 속 아이템을 그대로 받음 (좋은 것이든 디멘터·꽝이든 복불복!)

@@ -75,6 +75,9 @@
       if (entry.t === "adj") {
         row.textContent = `${nameOf(entry.team)} ${signed(entry.d)}점${entry.reason ? ` · ${entry.reason}` : ""}`;
         if (Number.isFinite(entry.before)) row.textContent += ` (${entry.before} → ${entry.after})`;
+      } else if (entry.t === "reward") {
+        const item = entry.key === "protection" ? C.protection : C.items.timeturner;
+        row.textContent = `${nameOf(entry.team)} ${item.name} ${entry.count}장 교환 · +${entry.points}점 (${entry.before} → ${entry.after})`;
       } else if (entry.t === "env") {
         const details = entry.after.flatMap((after, index) => {
           const difference = after - entry.before[index];
@@ -108,6 +111,7 @@
       const rank = document.createElement("span");
       rank.className = "muted";
       rank.textContent = entry.rank ? `${entry.rank}위${game?.current === index ? " · 현재 차례" : ""}` : "";
+      if (entry.protection) rank.textContent += ` · ${C.protection.icon} ${C.protection.name}`;
       tile.append(name, score, rank);
       return tile;
     });

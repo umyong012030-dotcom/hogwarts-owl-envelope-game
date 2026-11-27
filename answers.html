@@ -94,7 +94,7 @@
 
       const items = ["butterbeer", "felix", "curse", "polyjuice", "timeturner", "dementor", "cloak"].map((k) => {
         const it = C.items[k];
-        const eff = { butterbeer: `+${it.value}점`, felix: `+${it.value}점`, curse: `고른 팀 -${it.value}점`, polyjuice: "고른 팀과 점수 바꾸기", timeturner: "보관 → 다른 팀 문제에서 먼저 답하기", dementor: `우리 팀 -${it.value}점`, cloak: "꽝 (변화 없음)" }[k];
+        const eff = { butterbeer: `+${it.value}점`, felix: `+${it.value}점`, curse: `고른 팀 -${it.value}점`, polyjuice: "고른 팀과 점수 바꾸기", timeturner: `다른 팀 문제 우선 답변 · 6바퀴 종료 후 미사용 장당 +${it.exchangePoints}점`, dementor: `우리 팀 -${it.value}점`, cloak: "꽝 (변화 없음)" }[k];
         return `<tr><td>${it.icon} ${esc(it.name)}</td><td><b>${eff}</b></td><td>${it.count}장</td></tr>`;
       }).join("");
 
@@ -107,7 +107,8 @@
         <h2 id="mission">⚔️ 미션</h2>
         <div class="tip">점수: ${C.mission.rankPoints.map((p, i) => `${i + 1}등 ${p}`).join(" · ")} · 봉투 고른 팀이 1등하면 +${C.mission.pickerWinBonus}</div><br>${missions}
         <h2 id="tie">⚡ 동점 결승 문제</h2>${ties}
-        <h2 id="item">🎁 아이템</h2><table class="items">${items}</table>`;
+        <h2 id="item">🎁 아이템</h2><table class="items">${items}</table>
+        <p class="tip">${C.protection.icon} <b>${esc(C.protection.name)}</b>는 봉투와 별개로 팀마다 1장 지급합니다. 저주 주문·디멘터·폴리주스로 점수가 내려갈 팀이 사용을 선택할 수 있습니다. 폴리주스를 방어하면 두 팀의 점수 교환이 모두 취소됩니다. 미사용 ${esc(C.protection.name)}는 6바퀴 종료 후 +${C.protection.exchangePoints}점으로 교환할 수 있습니다.</p>`;
 
       document.getElementById("jump").innerHTML =
         T.quizzes.map((q, i) => `<a href="#q${i + 1}" class="${q.team ? "team" : ""}">Q${i + 1}</a>`).join("") +

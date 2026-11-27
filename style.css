@@ -344,6 +344,10 @@ kbd {
 .result-table { border-collapse: collapse; font-size: 3.2vh; }
 .result-table td { padding: .35em 1.2em; border-bottom: 1px solid #5b442633; }
 .result-table td.pts { font-family: var(--font-en); font-weight: 800; color: #0d6a33; text-align: right; }
+.reward-panel { animation: none; }
+.reward-table { width: min(100%, 860px); table-layout: fixed; font-size: clamp(14px, 2.8vh, 28px); }
+.reward-table :is(th, td) { padding: .3em .2em; }
+.reward-table .btn { width: 100%; padding: .35em .2em; font-size: clamp(12px, 2.4vh, 25px); }
 
 .item-icon { font-size: 13vh; line-height: 1; animation: pop .6s ease-out, float 3s ease-in-out .6s infinite; filter: drop-shadow(0 8px 14px #0005); }
 .item-name { font-size: 6vh; margin: 0; line-height: 1.1; }
