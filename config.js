@@ -27,7 +27,8 @@ window.GAME_CONFIG = {
   // 퀴즈 봉투
   quiz: {
     timeLimit: 15,       // 고른 팀 제한시간(초)
-    points: 10,          // 정답 점수 (문제별로 content.js에서 따로 지정 가능)
+    points: 10,          // 1~3라운드 기본 정답 점수 (문제별로 content.js에서 따로 지정 가능)
+    lateRound: { from: 4, points: 20 }, // 이 라운드부터 일반·함께 퀴즈와 아이템 찬스의 정답 점수
     stealTimeLimit: 10,  // 스틸 팀 제한시간(초). 0이면 타이머 없이 진행
   },
 
@@ -57,7 +58,7 @@ window.GAME_CONFIG = {
     items: ["butterbeer", "felix", "curse", "polyjuice", "timeturner", "dementor", "cloak"],
     timeLimit: 15,       // 고른 팀 제한시간(초)
     stealTimeLimit: 10,  // 스틸 팀 제한시간(초)
-    points: 10,          // 아이템 문제를 맞힌 팀이 받는 점수 (아이템 효과보다 먼저 적용, 넘겨도 맞힌 팀이 받음)
+    points: 10,          // 1~3라운드 아이템 정답 점수 (아이템 효과보다 먼저 적용, 넘겨도 맞힌 팀이 받음)
     allowPass: true,     // 맞힌 팀이 열어보기 전에 다른 팀에게 넘길 수 있음 (뭔지 모르는 채로!)
   },
 

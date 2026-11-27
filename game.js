@@ -710,8 +710,8 @@
             : headHTML()}
         ${m.itemQuiz
           ? `<h2 class="kind">🎁 아이템 찬스 <span class="tag-en">ITEM CHANCE</span></h2>
-             <div class="sub" style="font-weight:800;color:var(--seal)">맞히면 <b>+${itemQuizCfg().points ?? C.quiz.points}점</b> + 봉투 속 아이템! 좋은 것일까, 나쁜 것일까… 🎲</div>`
-          : `<h2 class="kind">${q.team ? "👥 함께 퀴즈" : "📜 퀴즈"} <span class="tag-en">${q.team ? "TEAM QUIZ" : "QUIZ"} · ${m.points}점</span></h2>`}
+             <div class="sub" style="font-weight:800;color:var(--seal)">맞히면 <b>+${questionPoints(m)}점</b> + 봉투 속 아이템! 좋은 것일까, 나쁜 것일까… 🎲</div>`
+          : `<h2 class="kind">${q.team ? "👥 함께 퀴즈" : "📜 퀴즈"} <span class="tag-en">${q.team ? "TEAM QUIZ" : "QUIZ"} · ${questionPoints(m)}점</span></h2>`}
         <div class="question">${withRoll(q.q)}</div>
         ${q.hint ? `<div class="hint">${esc(q.hint)}</div>` : ""}
         ${timerHTML()}
@@ -743,7 +743,7 @@
         <div class="question" style="font-size:4vh;opacity:.75">${withRoll(m.quiz.q)}</div>
         <div class="answer ${String(m.quiz.a).length > 40 ? "long" : ""}">${m.quiz.a ? esc(m.quiz.a) : "사회자 판정 🎰"}</div>
         ${r.team !== null
-          ? `<div class="result-line good">${r.steal ? "⚡ 스틸 성공! " : "🎉 "}${TEAMS[r.team].crest} ${esc(tName(r.team))} +${m.points}점</div>`
+          ? `<div class="result-line good">${r.steal ? "⚡ 스틸 성공! " : "🎉 "}${TEAMS[r.team].crest} ${esc(tName(r.team))} +${questionPoints(m)}점</div>`
           : `<div class="result-line none">아쉽게도 이번 문제는 득점 없음</div>`}
         <div class="actions"><button class="btn big gold" data-act="finish" data-primary>다음 차례 ▶ <kbd>Enter</kbd></button></div>`;
     }
@@ -796,7 +796,7 @@
       } else if (k === "timeturner") {
         body = `<div class="result-line good" style="font-size:3.6vh">⏳ ${esc(tName(owner))} 보관! 다른 팀 문제가 열리면 꺼내 써서 먼저 답할 수 있어요</div>`;
       } else if (k === "polyjuice") {
-        // 폴리주스: 정답 점수(+10)를 먼저 반영한 뒤 두 팀 점수를 맞바꿈
+        // 폴리주스: 정답 점수를 먼저 반영한 뒤 두 팀 점수를 맞바꿈
         const t = m.target, lab = (i) => `<span class="lbl" style="${tStyle(i)}">${TEAMS[i].crest} ${esc(tName(i))}</span>`;
         body = hiddenMode()
           ? `<div class="score-change hidden-change">${lab(owner)}<span>⇄</span>${lab(t)}<span>금고를 통째로 바꿨다!</span></div>`
@@ -912,8 +912,13 @@
   }
   function itemQuizCfg() { return Object.assign({ items: ["butterbeer", "felix", "curse", "polyjuice", "timeturner", "dementor", "cloak"], timeLimit: C.quiz.timeLimit, stealTimeLimit: C.quiz.stealTimeLimit }, C.itemQuiz || {}); }
   function itemNeedsQuiz(k) { return itemQuizCfg().items.includes(k); }
+  function questionPoints(m) {
+    const round = Math.floor(S.turn / N) + 1;
+    if (round >= C.quiz.lateRound.from) return C.quiz.lateRound.points;
+    return (m.itemQuiz ? itemQuizCfg().points : m.quiz.points) ?? C.quiz.points;
+  }
   // 아이템 찬스 문제를 맞힌 팀이 받는 정답 점수 (아이템 효과보다 먼저 적용)
-  function itemWinPoints(m) { return m.itemQuiz && m.winner != null ? (itemQuizCfg().points ?? C.quiz.points) : 0; }
+  function itemWinPoints(m) { return m.itemQuiz && m.winner != null ? questionPoints(m) : 0; }
 
   function itemBaseScores(m) {
     const scores = S.scores.slice();
@@ -1079,7 +1084,6 @@
             const qn = T.quizzes.length;
             m.quiz = qn ? T.quizzes[S.quizOrder[S.quizPtr % qn]] : { q: "(content.js에 퀴즈를 넣어 주세요)", a: "" };
             m.quizNo = qn ? S.quizOrder[S.quizPtr % qn] + 1 : 0;
-            m.points = m.quiz.points ?? C.quiz.points;
             m.timer = makeTimer(m.quiz.time ?? C.quiz.timeLimit);
             if (m.quiz.roulette) m.roll = rollConsonant(m.quiz.roulette);
             m.stage = "quiz";
@@ -1095,7 +1099,6 @@
             m.itemQuiz = true;
             m.quiz = n ? iq[S.itemQuizOrder[S.itemQuizPtr % n]] : { q: "(content.js의 itemQuizzes에 문제를 넣어 주세요)", a: "" };
             m.itemNo = n ? S.itemQuizOrder[S.itemQuizPtr % n] + 1 : 0;
-            m.points = 0;
             m.timer = makeTimer(m.quiz.time ?? itemQuizCfg().timeLimit);
             m.stage = "quiz";
             sfx.sparkle();
@@ -1196,8 +1199,9 @@
       if (env.type === "quiz") {
         S.quizPtr++;
         if (m.result.team !== null) {
-          S.scores[m.result.team] = clamp0(S.scores[m.result.team] + m.points);
-          env.summary = m.result.steal ? `⚡${tName(m.result.team)} 스틸 +${m.points}` : m.ticketUser != null ? `⏳${tName(m.result.team)} +${m.points}` : `정답 +${m.points}`;
+          const points = questionPoints(m);
+          S.scores[m.result.team] = clamp0(S.scores[m.result.team] + points);
+          env.summary = m.result.steal ? `⚡${tName(m.result.team)} 스틸 +${points}` : m.ticketUser != null ? `⏳${tName(m.result.team)} +${points}` : `정답 +${points}`;
         } else env.summary = "득점 없음";
       } else if (env.type === "mission") {
         S.missionPtr++;
@@ -1468,6 +1472,8 @@
   /* ====================== 규칙 안내 슬라이드 ====================== */
   function slides() {
     const rp = C.mission.rankPoints;
+    const late = C.quiz.lateRound;
+    const pointGuide = (earlyPoints) => `1~${late.from - 1}라운드 +${earlyPoints}점 · ${late.from}~${ROUNDS}라운드 +${late.points}점`;
     return [
       `<h2>✉️ 게임 방법 <small>HOW TO PLAY</small></h2>
         <ul>
@@ -1487,9 +1493,9 @@
             <ul>
               <li><span class="b">☝️</span><span>고른 팀이 먼저! 제한시간 안에 <em>한 번</em> 답하기</span></li>
               <li><span class="b">👥</span><span><em>함께 퀴즈</em>는 팀 전원이 힘을 모아!</span></li>
-              <li><span class="b">⭕</span><span>정답 <em>+${C.quiz.points}점</em> · 틀려도 감점 없음</span></li>
+              <li><span class="b">⭕</span><span>정답 <em>${pointGuide(C.quiz.points)}</em> · 틀려도 감점 없음</span></li>
             </ul>
-            <div class="steal-note">⚡ <b>스틸 찬스</b><br>틀리거나 시간 초과 → <b>가장 먼저 손 든 1팀</b>만 한 번 답! 성공하면 +${C.quiz.points}점</div>
+            <div class="steal-note">⚡ <b>스틸 찬스</b><br>틀리거나 시간 초과 → <b>가장 먼저 손 든 1팀</b>만 한 번 답! 성공하면 해당 라운드의 정답 점수</div>
           </div>
           <div class="box">
             <h3>⚔️ 미션</h3>
@@ -1504,7 +1510,7 @@
         <table class="items">${ITEM_KEYS.map((k) => `<tr><td>${itemIcon(k)}</td><td>${esc(C.items[k].name)} (${C.items[k].count}장)</td><td>${esc(itemShort(k))}</td></tr>`).join("")}</table>
         <div class="foot">
           ${ITEM_KEYS.every(itemNeedsQuiz)
-            ? `<span>🎯 <b>상식 문제를 맞힌 팀</b>은 <b>+${itemQuizCfg().points ?? C.quiz.points}점</b>과 봉투 속 아이템을 받아요 — 복불복! 🎲 (틀리면 스틸)</span>
+            ? `<span>🎯 <b>상식 문제 정답</b> · ${pointGuide(itemQuizCfg().points ?? C.quiz.points)} + 봉투 속 아이템 — 복불복! 🎲 (틀리면 스틸)</span>
                ${itemQuizCfg().allowPass !== false ? `<span>🔄 열기 전에 <b>다른 팀에게 넘길 수도</b> 있어요!</span>` : ""}`
             : `<span>🎯 ${ITEM_KEYS.filter(itemNeedsQuiz).map((k) => C.items[k].icon).join("")} <b>상식 문제를 맞혀야</b> 받음 (틀리면 스틸!)</span>
                <span>💥 ${ITEM_KEYS.filter((k) => !itemNeedsQuiz(k)).map((k) => C.items[k].icon).join("")} <b>즉시 발동</b></span>`}
