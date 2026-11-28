@@ -189,10 +189,29 @@
     endTransition = vaultTransition = 0;
   }
 
+  function migrateMissionOrder() {
+    const order = S.missionOrder;
+    if (order?.length !== 5 || T.missions.length !== 4) return;
+    // 이전 미션 0번을 제거하고, 아직 이 미션을 할 차례였다면 봉투 한 장을 퀴즈로 바꾼다.
+    const removed = order.indexOf(0);
+    const unopened = S.envs.filter((env) => env.type === "mission" && env.openedBy === null);
+    if (removed >= S.missionPtr && removed < S.missionPtr + unopened.length) {
+      const pending = resumeModal?.mission && S.envs[resumeModal.env];
+      const replacement = removed === S.missionPtr && pending ? pending : unopened.findLast((env) => env !== pending);
+      if (replacement) {
+        replacement.type = "quiz";
+        if (replacement === pending) resumeModal = null;
+      }
+    }
+    S.missionOrder = order.filter((index) => index !== 0).map((index) => index - 1);
+    if (removed >= 0 && removed < S.missionPtr) S.missionPtr--;
+  }
+
   function ensureSaveDefaults(gameId) {
     if (!S) return;
     S.id ||= gameId || makeId();
     S.tickets ||= range(N).map(() => 0);
+    migrateMissionOrder();
     if (Object.hasOwn(S, "protections")) {
       // 이전 저장의 확정된 점수와 기록은 유지하고, 폐지된 카드만 정리한다.
       delete S.protections;
