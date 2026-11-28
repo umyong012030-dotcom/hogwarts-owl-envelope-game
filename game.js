@@ -13,10 +13,6 @@
   const HOST_ORIGIN = location.protocol === "file:" ? "null" : location.origin;
   const HOST_TARGET = HOST_ORIGIN === "null" ? "*" : HOST_ORIGIN;
   const ITEM_KEYS = ["butterbeer", "felix", "curse", "polyjuice", "timeturner", "dementor", "cloak"];
-  const REWARDS = {
-    protection: { item: C.protection, field: "protections", spent: false },
-    timeturner: { item: C.items.timeturner, field: "tickets", spent: 0 },
-  };
   const TYPE_ICON = { quiz: "📜", mission: "⚔️" };
 
   const $ = (s) => document.querySelector(s);
@@ -126,7 +122,6 @@
       missionPtr: 0,
       tbPtr: 0,
       tickets: range(N).map(() => 0),   // ⏳ 시간 돌리개 보유 개수
-      protections: range(N).map(() => true),
       tieWinner: null,
       log: [],
     };
@@ -198,11 +193,15 @@
     if (!S) return;
     S.id ||= gameId || makeId();
     S.tickets ||= range(N).map(() => 0);
-    if (!S.protections) {
-      // 패치 전에 끝낸 게임의 점수와 결과는 그대로 둔다.
-      const completed = S.phase === "end";
-      S.protections = range(N).map(() => !completed);
-      if (completed) S.rewardsClosed = true;
+    if (Object.hasOwn(S, "protections")) {
+      // 이전 저장의 확정된 점수와 기록은 유지하고, 폐지된 카드만 정리한다.
+      delete S.protections;
+      for (const env of S.envs) {
+        if (env.summary?.endsWith(" · 프리테고 방어")) {
+          env.summary = env.summary.replace(/ · 프리테고 방어$/, " · 효과 미적용");
+        }
+      }
+      if (S.phase === "end" && !S.tickets.some(Boolean)) S.rewardsClosed = true;
     }
     S.log ||= [];
     if (!S.itemQuizOrder || S.itemQuizOrder.length !== (T.itemQuizzes || []).length) {
@@ -265,7 +264,7 @@
     const game = S && {
       id: S.id, turn: S.turn, total: TOTAL, phase: S.phase,
       current: view === "board" && S.turn < TOTAL ? curTeam() : null,
-      teams: TEAMS.map((team, i) => ({ ...team, score: S.scores[i], rank: ranking[i], protection: S.protections[i] })),
+      teams: TEAMS.map((team, i) => ({ ...team, score: S.scores[i], rank: ranking[i] })),
       log: S.log.slice(-12), question: currentQuestion(),
       canAdjust: canAdjust(), canUndo: canUndoAdjustment(), storageFailed,
     };
@@ -539,10 +538,7 @@
     $("#scoreboard").innerHTML = TEAMS.map((t, i) => `
       <div class="team-card ${i === cur ? "current" : over ? "" : "dim"}" style="${tStyle(i)}" data-team="${i}">
         <div class="order-tag">${S.order ? S.order.indexOf(i) + 1 + "번" : ""}</div>
-        ${S.tickets[i] || S.protections[i] ? `<div class="ticket-tag">
-          ${S.tickets[i] ? `<span title="시간 돌리개 ${S.tickets[i]}장">⏳${S.tickets[i] > 1 ? "×" + S.tickets[i] : ""}</span>` : ""}
-          ${S.protections[i] ? `<span title="${C.protection.name} 1장" role="img" aria-label="${C.protection.name} 1장">${C.protection.icon}</span>` : ""}
-        </div>` : ""}
+        ${S.tickets[i] ? `<div class="ticket-tag" title="시간 돌리개 ${S.tickets[i]}장">⏳${S.tickets[i] > 1 ? "×" + S.tickets[i] : ""}</div>` : ""}
         <div class="crest">${crest(i)}</div>
         <div class="info">
           <div class="tname">${esc(t.name)}</div>
@@ -784,15 +780,10 @@
       const others = range(N).filter((i) => i !== owner);
       const pts = itemWinPoints(m);
       const base = itemBaseScores(m);
-      const defender = protectionTeam(k, m, base);
       const bonus = pts ? `<span style="color:#0d6a33;font-weight:800">✅ ${TEAMS[m.winner].crest} ${esc(tName(m.winner))} 정답 +${pts}점</span> · ` : "";
       let body = "";
       if (needTarget) {
         body = `<div class="rank-prompt">${k === "polyjuice" ? `🔄 ${esc(tName(owner))}, 점수를 바꿀 팀을 고르세요!` : `⚡ ${esc(tName(owner))}, 저주를 걸 팀을 고르세요!`}</div>${teamButtons(others, "curseTarget")}`;
-      } else if (defender !== null) {
-        const effect = k === "polyjuice" ? "점수 맞바꾸기를 취소해요." : "이 아이템의 감점을 막아요.";
-        body = `<div class="rank-prompt">${C.protection.icon} ${esc(tName(defender))}, ${C.protection.name}를 사용할까요?</div>
-          <div class="sub">사용하면 ${effect} ${C.protection.name} 1장이 소모돼요.</div>`;
       } else if (k === "timeturner") {
         body = `<div class="result-line good" style="font-size:3.6vh">⏳ ${esc(tName(owner))} 보관! 다른 팀 문제가 열리면 꺼내 써서 먼저 답할 수 있어요</div>`;
       } else if (k === "polyjuice") {
@@ -827,10 +818,7 @@
           ? `<div class="sub" style="font-size:2.9vh">정답 <b>${esc(m.quiz.a)}</b> · ${bonus}${m.passedFrom != null ? `🔄 ${esc(tName(m.passedFrom))}${josa(tName(m.passedFrom), "이", "가")} 넘긴 아이템 →` : m.stolen ? "⚡ 스틸 성공! " : ""}<b>${TEAMS[owner].crest} ${esc(tName(owner))}</b> ${k === "dementor" ? "😱 앗, 디멘터를 받았다…" : k === "cloak" ? "🌫️ 받았지만 꽝!" : "🎉 아이템 획득!"}</div>`
           : needTarget ? "" : `<div class="sub">${esc(it.desc)}</div>`}
         ${body}
-        <div class="actions">${needTarget ? "" : defender !== null
-          ? `<button class="btn big gold" data-act="useProtection" data-arg="${defender}">${C.protection.icon} ${C.protection.name} 사용</button>
-             <button class="btn ink" data-act="declineProtection" data-arg="${defender}">사용하지 않고 반영 ▶</button>`
-          : `<button class="btn big gold" data-act="finish" data-primary>확인 ▶ <kbd>Enter</kbd></button>`}</div>`;
+        <div class="actions">${needTarget ? "" : `<button class="btn big gold" data-act="finish" data-primary>확인 ▶ <kbd>Enter</kbd></button>`}</div>`;
     }
     else if (m.stage === "itemChoice") {
       const w = m.winner;
@@ -925,19 +913,6 @@
     const points = itemWinPoints(m);
     if (points) scores[m.winner] = clamp0(scores[m.winner] + points);
     return scores;
-  }
-
-  function protectionTeam(k, m, scores) {
-    const owner = m.itemTeam ?? m.team;
-    let team;
-    if (k === "polyjuice" && m.target != null) {
-      if (scores[owner] === scores[m.target]) return null;
-      team = scores[owner] > scores[m.target] ? owner : m.target;
-    } else if (k === "dementor" || (k === "curse" && m.target != null)) {
-      team = k === "curse" ? m.target : owner;
-      if (itemResult(k, scores[team]) >= scores[team]) return null;
-    }
-    return S.protections[team] ? team : null;
   }
 
   // 아이템 찬스 정답 → 양도 선택(설정 시) → 아이템 공개
@@ -1168,8 +1143,6 @@
         goItem(m); renderModal(); break;
       case "curseTarget": m.target = +arg; sfx.zap(); flash("#b8322a"); renderModal(); break;
 
-      case "useProtection": finishTurn(true, Number(arg)); break;
-      case "declineProtection": finishTurn(false, Number(arg)); break;
       case "finish": finishTurn(); break;
 
       /* 동점 결승 */
@@ -1183,15 +1156,11 @@
     }
   }
 
-  function finishTurn(useProtection, selectedDefender) {
+  function finishTurn() {
     const m = modal, e = S.envs[m?.env];
     if (!e || e.openedBy !== null) return;
     if (e.type === "item" && m.stage !== "itemLost" && (m.stage !== "item" ||
         ((e.item === "curse" || e.item === "polyjuice") && m.target == null))) return;
-    const base = m.stage === "item" ? itemBaseScores(m) : null;
-    const defender = base ? protectionTeam(e.item, m, base) : null;
-    if (defender !== null && useProtection === undefined) return;
-    if (useProtection !== undefined && defender !== selectedDefender) return;
     const before = S.scores.slice();
     commit(() => {
       const env = S.envs[m.env];
@@ -1216,14 +1185,12 @@
         } else {
           const owner = m.itemTeam ?? m.team;
           const tgt = k === "curse" ? m.target : owner;
-          S.scores = base;
-          if (useProtection) S.protections[defender] = false;
-          else if (k === "polyjuice") [S.scores[owner], S.scores[m.target]] = [S.scores[m.target], S.scores[owner]];   // 점수 맞바꾸기
+          S.scores = itemBaseScores(m);
+          if (k === "polyjuice") [S.scores[owner], S.scores[m.target]] = [S.scores[m.target], S.scores[owner]];   // 점수 맞바꾸기
           else if (k === "timeturner") S.tickets[owner]++;                   // 보관
           else S.scores[tgt] = itemResult(k, S.scores[tgt]);                 // 그다음 아이템 효과
           const by = m.passedFrom != null ? `🔄${tName(m.passedFrom)}→${tName(owner)} ` : owner !== m.team ? `⚡${tName(owner)} ` : "";
           env.summary = k === "curse" ? `${by}${C.items[k].name} → ${tName(tgt)}` : k === "polyjuice" ? `${by}폴리주스 ⇄ ${tName(m.target)}` : `${by}${C.items[k].name}`;
-          if (useProtection) env.summary = `${by}${C.items[k].name} · ${C.protection.name} 방어`;
         }
       }
       if (m.ticketUser != null) S.tickets[m.ticketUser] = Math.max(0, S.tickets[m.ticketUser] - 1);
@@ -1232,14 +1199,13 @@
       S.log.push({ t: "env", letter: e.letter, team: m.team, before, after: S.scores.slice() });
       if (S.turn >= TOTAL) {
         S.phase = "end";
-        S.rewardsClosed = !S.protections.some(Boolean) && !S.tickets.some(Boolean);
+        S.rewardsClosed = !S.tickets.some(Boolean);
       }
     });
     closeModal();
     renderBoard();
-    const defense = useProtection ? `${C.protection.icon} ${tName(defender)} ${C.protection.name} 방어! · ` : "";
     if (S.turn >= TOTAL) {
-      toast(defense + "🏁 24개 봉투를 모두 열었어요!");
+      toast("🏁 24개 봉투를 모두 열었어요!");
       endTransition = setTimeout(() => {
         endTransition = 0;
         if (view === "board" && S.phase === "end" && !modal && rulesSlide < 0) {
@@ -1248,7 +1214,7 @@
         }
       }, 2600);
     } else {
-      toast(`${defense}다음 차례: ${TEAMS[curTeam()].crest} ${tName(curTeam())}`);
+      toast(`다음 차례: ${TEAMS[curTeam()].crest} ${tName(curTeam())}`);
       setTimeout(autoTally, 1800);   // n바퀴 끝 → 중간 집계
     }
   }
@@ -1260,21 +1226,20 @@
   }
 
   function renderRewards() {
+    const item = C.items.timeturner;
     $("#screen-end").innerHTML = `<div class="panel parchment reward-panel">
-      <h2 class="kind">🎁 미사용 아이템 교환</h2>
+      <h2 class="kind">⏳ 미사용 시간 돌리개 교환</h2>
       <div class="sub">6바퀴를 모두 마쳤어요. 교환을 끝내면 최종 결과를 발표합니다.</div>
       <table class="result-table reward-table">
-        <thead><tr><th scope="col">팀</th>${Object.values(REWARDS).map(({ item }) => `<th scope="col">${item.icon} ${esc(item.name)}</th>`).join("")}</tr></thead>
+        <thead><tr><th scope="col">팀</th><th scope="col">${item.icon} ${esc(item.name)}</th></tr></thead>
         <tbody>${TEAMS.map((team, i) => {
-          const cells = Object.entries(REWARDS).map(([key, reward]) => {
-          const count = Number(S[reward.field][i]);
-          return `<td><button class="btn ink" data-act="redeemReward" data-arg="${key}:${i}" ${count ? "" : "disabled"}
-            aria-label="${esc(team.name)} ${esc(reward.item.name)} ${count}장 교환">${count ? `${count}장 → +${count * reward.item.exchangePoints}점` : "교환할 카드 없음"}</button></td>`;
-          }).join("");
-          return `<tr><th scope="row">${team.crest} ${esc(team.name)}</th>${cells}</tr>`;
+          const count = S.tickets[i];
+          return `<tr><th scope="row">${team.crest} ${esc(team.name)}</th>
+            <td><button class="btn ink" data-act="redeemReward" data-arg="${i}" ${count ? "" : "disabled"}
+              aria-label="${esc(team.name)} ${esc(item.name)} ${count}장 교환">${count ? `${count}장 → +${count * item.exchangePoints}점` : "교환할 카드 없음"}</button></td></tr>`;
         }).join("")}</tbody>
       </table>
-      <div class="sub">교환을 마치면 남은 아이템은 점수에 반영되지 않아요.</div>
+      <div class="sub">교환을 마치면 남은 시간 돌리개는 점수에 반영되지 않아요.</div>
       <div class="actions">
         <button class="btn gold" data-act="closeRewards">교환 마치고 결과 보기 ▶</button>
         <button class="btn ink" data-act="toBoard">게임판 보기</button>
@@ -1286,22 +1251,21 @@
 
   function redeemReward(arg) {
     if (view !== "end" || !rewardsOpen()) return;
-    const [key, index] = (arg || "").split(":");
-    const team = Number(index);
-    if (!Object.hasOwn(REWARDS, key) || !Number.isInteger(team) || team < 0 || team >= N) return;
-    const { item, field, spent } = REWARDS[key];
-    const count = Number(S[field][team]);
+    const team = arg ? Number(arg) : NaN;
+    if (!Number.isInteger(team) || team < 0 || team >= N) return;
+    const item = C.items.timeturner;
+    const count = S.tickets[team];
     if (!count) return;
+    const points = count * item.exchangePoints;
     commit(() => {
       const before = S.scores[team];
-      const points = count * item.exchangePoints;
-      S[field][team] = spent;
+      S.tickets[team] = 0;
       S.scores[team] += points;
-      S.log.push({ t: "reward", key, team, count, points, before, after: S.scores[team] });
+      S.log.push({ t: "reward", key: "timeturner", team, count, points, before, after: S.scores[team] });
     });
     save();
     renderEnd();
-    toast(`${tName(team)} ${item.name} ${count}장 교환 · +${count * item.exchangePoints}점`);
+    toast(`${tName(team)} ${item.name} ${count}장 교환 · +${points}점`);
   }
 
   function closeRewards() {
@@ -1514,8 +1478,7 @@
                ${itemQuizCfg().allowPass !== false ? `<span>🔄 열기 전에 <b>다른 팀에게 넘길 수도</b> 있어요!</span>` : ""}`
             : `<span>🎯 ${ITEM_KEYS.filter(itemNeedsQuiz).map((k) => C.items[k].icon).join("")} <b>상식 문제를 맞혀야</b> 받음 (틀리면 스틸!)</span>
                <span>💥 ${ITEM_KEYS.filter((k) => !itemNeedsQuiz(k)).map((k) => C.items[k].icon).join("")} <b>즉시 발동</b></span>`}
-          <span>${C.protection.icon} <b>${C.protection.name} 팀당 1장</b> · 저주·디멘터·폴리주스로 점수가 내려갈 때 방어 · 미사용 시 +${C.protection.exchangePoints}점</span>
-          <span>🎁 미사용 교환은 <b>6바퀴 종료 후</b> · 점수는 <b>0점 아래로</b> 안 내려가요</span></div>`,
+          <span>⏳ 시간 돌리개 교환은 <b>6바퀴 종료 후</b> · 점수는 <b>0점 아래로</b> 안 내려가요</span></div>`,
     ];
   }
   function openRules(i) {
