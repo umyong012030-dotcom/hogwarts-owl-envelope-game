@@ -5,10 +5,10 @@
   const T = window.GAME_CONTENT;
   const TEAMS = C.teams;
   const N = TEAMS.length;
-  const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWX".split("");
-  const TOTAL = LETTERS.length;
-  const ROUNDS = Math.round(TOTAL / N);
-  const SAVE_KEY = "hp-owl-envelope-game-v1";
+  const ROUNDS = C.rounds;
+  const TOTAL = N * ROUNDS;
+  const LETTERS = Array.from({ length: TOTAL }, (_, i) => String.fromCharCode(65 + i));
+  const SAVE_KEY = `hp-owl-envelope-game-v2-${N}-${TOTAL}`;
   const HOST_KEY = "owl-game-host-token";
   const HOST_ORIGIN = location.protocol === "file:" ? "null" : location.origin;
   const HOST_TARGET = HOST_ORIGIN === "null" ? "*" : HOST_ORIGIN;
@@ -84,7 +84,7 @@
     const items = ITEM_KEYS.reduce((s, k) => s + (C.items[k].count || 0), 0);
     const sum = items + (C.envelopeMix.quiz || 0) + (C.envelopeMix.mission || 0);
     if (C.shuffleEnvelopes || !C.fixedLayout) {
-      if (sum > TOTAL) mixWarning = `config.js 확인: 퀴즈+미션+아이템 = ${sum}장으로 24장을 넘어요. 일부가 빠집니다.`;
+      if (sum > TOTAL) mixWarning = `config.js 확인: 퀴즈+미션+아이템 = ${sum}장으로 ${TOTAL}장을 넘어요. 일부가 빠집니다.`;
       else if (sum < TOTAL) mixWarning = `config.js 안내: 봉투 합계가 ${sum}장이라 나머지 ${TOTAL - sum}장은 퀴즈로 채웁니다.`;
     }
   }
@@ -767,7 +767,7 @@
     else if (m.stage === "mission") {
       const ms = m.mission;
       h = `${headHTML()}
-        <h2 class="kind">⚔️ 미션 <span class="tag-en">MISSION · 4팀 모두 참가</span></h2>
+        <h2 class="kind">⚔️ 미션 <span class="tag-en">MISSION · ${N}팀 모두 참가</span></h2>
         <h3 class="mission-title">${esc(ms.title)}</h3>
         <div class="mission-desc">${withRoll(ms.desc)}</div>
         ${ms.how ? `<div class="mission-how">${esc(ms.how)}</div>` : ""}
@@ -1224,7 +1224,7 @@
     closeModal();
     renderBoard();
     if (S.turn >= TOTAL) {
-      toast("🏁 24개 봉투를 모두 열었어요!");
+      toast(`🏁 ${TOTAL}개 봉투를 모두 열었어요!`);
       endTransition = setTimeout(() => {
         endTransition = 0;
         if (view === "board" && S.phase === "end" && !modal && rulesSlide < 0) {
@@ -1248,7 +1248,7 @@
     const item = C.items.timeturner;
     $("#screen-end").innerHTML = `<div class="panel parchment reward-panel">
       <h2 class="kind">⏳ 미사용 시간 돌리개 교환</h2>
-      <div class="sub">6바퀴를 모두 마쳤어요. 교환을 끝내면 최종 결과를 발표합니다.</div>
+      <div class="sub">${ROUNDS}바퀴를 모두 마쳤어요. 교환을 끝내면 최종 결과를 발표합니다.</div>
       <table class="result-table reward-table">
         <thead><tr><th scope="col">팀</th><th scope="col">${item.icon} ${esc(item.name)}</th></tr></thead>
         <tbody>${TEAMS.map((team, i) => {
@@ -1381,7 +1381,7 @@
     const tied = topTied();
     const isTie = tied.length > 1 && !hasTieWinner();
     const winner = isTie ? null : tied.length === 1 ? tied[0] : S.tieWinner;
-    // 시상대 배치: 2등 1등 3등 4등…
+    // 시상대 배치: 2등 1등 3등…
     const layout = N >= 3 ? [idx[1], idx[0], idx[2], ...idx.slice(3)] : idx;
     const heights = [46, 38, 31, 25, 22, 20];
     $("#screen-end").innerHTML = `
@@ -1461,7 +1461,7 @@
       `<h2>✉️ 게임 방법 <small>HOW TO PLAY</small></h2>
         <ul>
           <li><span class="b">🏰</span><span><em>${N}개 기숙사</em> 팀 대결! (팀당 ${C.membersPerTeam}명)</span></li>
-          <li><span class="b">🦉</span><span>A~X, <em>${TOTAL}개의 부엉이 편지</em> 중 하나를 골라요</span></li>
+          <li><span class="b">🦉</span><span>${LETTERS[0]}~${LETTERS.at(-1)}, <em>${TOTAL}개의 부엉이 편지</em> 중 하나를 골라요</span></li>
           <li><span class="b">🎲</span><span>첫 순서는 <em>랜덤 추첨</em>! 정해진 순서대로 한 장씩</span></li>
           <li><span class="b">🔁</span><span><em>${ROUNDS}바퀴</em> = 팀당 ${ROUNDS}번 → ${TOTAL}장 모두 열리면 끝</span></li>
           <li><span class="b">📦</span><span>봉투 속엔 📜 <em>퀴즈</em> · ⚔️ <em>미션</em> · 🎁 <em>아이템</em></span></li>
@@ -1483,7 +1483,7 @@
           <div class="box">
             <h3>⚔️ 미션</h3>
             <ul>
-              <li><span class="b">👥</span><span><em>4팀 모두</em> 참가하는 미니게임!</span></li>
+              <li><span class="b">👥</span><span><em>${N}팀 모두</em> 참가하는 미니게임!</span></li>
               <li><span class="b">🥇</span><span>${rp.map((p, i) => `${i + 1}등 <em>${p}</em>`).join(" · ")}</span></li>
               <li><span class="b">🎁</span><span>봉투 고른 팀이 1등하면 <em>보너스 +${C.mission.pickerWinBonus}점</em></span></li>
             </ul>
@@ -1497,7 +1497,7 @@
                ${itemQuizCfg().allowPass !== false ? `<span>🔄 열기 전에 <b>다른 팀에게 넘길 수도</b> 있어요!</span>` : ""}`
             : `<span>🎯 ${ITEM_KEYS.filter(itemNeedsQuiz).map((k) => C.items[k].icon).join("")} <b>상식 문제를 맞혀야</b> 받음 (틀리면 스틸!)</span>
                <span>💥 ${ITEM_KEYS.filter((k) => !itemNeedsQuiz(k)).map((k) => C.items[k].icon).join("")} <b>즉시 발동</b></span>`}
-          <span>⏳ 시간 돌리개 교환은 <b>6바퀴 종료 후</b> · 점수는 <b>0점 아래로</b> 안 내려가요</span></div>`,
+          <span>⏳ 시간 돌리개 교환은 <b>${ROUNDS}바퀴 종료 후</b> · 점수는 <b>0점 아래로</b> 안 내려가요</span></div>`,
     ];
   }
   function openRules(i) {
@@ -1599,9 +1599,8 @@
       if (p && !p.disabled) { ev.preventDefault(); p.click(); }
       return;
     }
-    if (view === "board" && /^[a-xA-X]$/.test(k)) {
-      pickEnvelope(LETTERS.indexOf(k.toUpperCase()));
-    }
+    const envelopeIndex = LETTERS.indexOf(k.toUpperCase());
+    if (view === "board" && envelopeIndex >= 0) pickEnvelope(envelopeIndex);
   });
 
   /* ====================== 시작 ====================== */

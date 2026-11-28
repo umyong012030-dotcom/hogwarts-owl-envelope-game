@@ -95,17 +95,17 @@
 
       const items = ["butterbeer", "felix", "curse", "polyjuice", "timeturner", "dementor", "cloak"].map((k) => {
         const it = C.items[k];
-        const eff = { butterbeer: `+${it.value}점`, felix: `+${it.value}점`, curse: `고른 팀 -${it.value}점`, polyjuice: "고른 팀과 점수 바꾸기", timeturner: `다른 팀 문제 우선 답변 · 6바퀴 종료 후 미사용 장당 +${it.exchangePoints}점`, dementor: `우리 팀 -${it.value}점`, cloak: "꽝 (변화 없음)" }[k];
+        const eff = { butterbeer: `+${it.value}점`, felix: `+${it.value}점`, curse: `고른 팀 -${it.value}점`, polyjuice: "고른 팀과 점수 바꾸기", timeturner: `다른 팀 문제 우선 답변 · ${C.rounds}바퀴 종료 후 미사용 장당 +${it.exchangePoints}점`, dementor: `우리 팀 -${it.value}점`, cloak: "꽝 (변화 없음)" }[k];
         return `<tr><td>${it.icon} ${esc(it.name)}</td><td><b>${eff}</b></td><td>${it.count}장</td></tr>`;
       }).join("");
 
       document.getElementById("main").innerHTML = `
         <div class="tip">✔ / ✘ 판정은 사회자가 버튼으로! 잘못 눌렀으면 <b>Ctrl+Z</b>. 👥 함께 퀴즈는 정답 대신 <b>성공 기준</b>이 적혀 있어요.
           스틸 팀도 같은 문제(과제)에 도전하며 같은 배점을 받습니다. 퀴즈의 두 숫자는 1~${late.from - 1}라운드 / ${late.from}라운드 이후의 배점입니다.</div>
-        <h2 id="quiz">📜 퀴즈 (${T.quizzes.length}문제 중 ${C.envelopeMix.quiz}장 무작위 출제)</h2>${quizzes}
+        <h2 id="quiz">📜 퀴즈 (${T.quizzes.length}문제 중 ${C.envelopeMix.quiz}장 출제)</h2>${quizzes}
         <h2 id="itemq">🎁 아이템 찬스 문제 (상식)</h2>
         <div class="tip">게임 화면 왼쪽 위에 <b>아이템 3</b>처럼 번호가 떠요. 맞힌 팀은 열기 전에 <b>직접 열기</b> 또는 <b>다른 팀에게 넘기기</b>를 골라요 (뭔지 모르는 채로!). 맞힌 팀은 <b>1~${late.from - 1}라운드 +${C.itemQuiz?.points ?? C.quiz.points}점, ${late.from}라운드부터 +${late.points}점</b>을 받아요 (넘겨도 맞힌 팀 것). 아이템은 받은 팀에게 그대로 적용돼요 (디멘터·꽝도 복불복). 틀리면 스틸 → 스틸도 실패하면 아이템 소멸.</div><br>${itemQs}
-        <h2 id="mission">⚔️ 미션</h2>
+        <h2 id="mission">⚔️ 미션 (${T.missions.length}개 중 ${C.envelopeMix.mission}장 출제)</h2>
         <div class="tip">점수: ${C.mission.rankPoints.map((p, i) => `${i + 1}등 ${p}`).join(" · ")} · 봉투 고른 팀이 1등하면 +${C.mission.pickerWinBonus}</div><br>${missions}
         <h2 id="tie">⚡ 동점 결승 문제</h2>${ties}
         <h2 id="item">🎁 아이템</h2><table class="items">${items}</table>`;

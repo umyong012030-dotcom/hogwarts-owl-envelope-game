@@ -25,7 +25,7 @@ h2 { font-size: 19px; }
 .scores-section { margin-block: 22px; }
 .section-heading { margin-bottom: 12px; }
 #game-progress, #question-label, .muted { color: var(--muted); font-size: 14px; }
-.teams { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.teams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .team {
   min-height: 104px;
   padding: 12px;

@@ -127,7 +127,7 @@ kbd {
 
 /* ---------- 게임판 ---------- */
 #screen-board { flex-direction: column; padding: 1.6vh 1.6vw 0; gap: 1.4vh; }
-#scoreboard { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2vw; height: 17vh; flex: none; }
+#scoreboard { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2vw; height: 17vh; flex: none; }
 .team-card {
   position: relative; border-radius: 16px; overflow: hidden;
   background: linear-gradient(135deg, var(--color) 0%, color-mix(in srgb, var(--color) 55%, #000) 100%);
@@ -171,7 +171,7 @@ kbd {
 
 #grid {
   flex: 1; min-height: 0;
-  display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr);
   gap: 1.6vh 1.4vw; padding: 1vh .6vw;
 }
 .env {
@@ -544,7 +544,7 @@ body.hide-scores .team-card .vault { display: grid; }
 .vault-rank { font-family: var(--font-en); font-weight: 900; font-size: 3.4vh; color: var(--gold); }
 .vault-card.shaking .big-vault { animation: vaultShake .25s ease-in-out infinite; }
 
-/* game-icons.net SVG 아이콘: 금색 + 어두운 테두리(노란 후플푸프 카드 위에서도 또렷하게) */
+/* game-icons.net SVG 아이콘: 금색 + 어두운 테두리 */
 .gi {
   width: 1em; height: 1em; vertical-align: -.12em;
   fill: url(#gi-gold); stroke: #2a1a04; stroke-width: 14px; paint-order: stroke; stroke-linejoin: round;
@@ -608,15 +608,18 @@ button:focus-visible, a:focus-visible { outline: 3px solid #f6e3a8; outline-offs
   .draw-row, .draw-actions, .vaults, .hourglasses, .podium { justify-content: center; flex-wrap: wrap; }
   .draw-card { width: 38vw; height: 26vh; }
   .draw-card .tname { font-size: clamp(15px, 4vw, 23px); }
-  #scoreboard { height: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .team-card { min-height: 64px; padding: 15px 6px 6px; }
+  #scoreboard { height: auto; gap: 6px; }
+  .team-card { min-height: 80px; padding: 18px 4px 6px; grid-template-columns: auto auto; justify-content: center; gap: 4px; }
+  .team-card .info { grid-column: 1 / -1; grid-row: 1; align-items: center; }
+  .team-card .crest { grid-column: 1; grid-row: 2; }
+  .team-card :is(.vault, .score) { grid-column: 2; grid-row: 2; }
   .team-card .crest, .team-card .tname { font-size: clamp(13px, 3.5vw, 21px); }
   .team-card .vault { width: 32px; height: 32px; }
   .vault-lock { font-size: 16px; }
   .team-card .score { font-size: 26px; }
   .team-card .pip { width: 7px; height: 7px; border-width: 1px; }
   .team-card.current::after, .team-card .order-tag { font-size: 10px; }
-  #grid { min-height: 260px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(6, 1fr); gap: 6px; padding: 4px; }
+  #grid { min-height: 260px; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 4px; }
   .env .seal { font-size: 19px; width: 32px; height: 32px; }
   .env.open .seal { font-size: 16px; }
   .env .opened-info { font-size: 10px; }
@@ -632,11 +635,12 @@ button:focus-visible, a:focus-visible { outline: 3px solid #f6e3a8; outline-offs
   .slide .host-note { border-radius: 12px; }
   .slide .box h3 { font-size: 25px; }
   .slide .box li, .slide .steal-note, .slide-nav { font-size: 15px; }
-  .hourglasses { display: grid; grid-template-columns: repeat(2, auto); }
+  .hourglasses { display: grid; grid-template-columns: repeat(3, auto); }
   .hg-glass { width: 66px; }
+  .hg-name { font-size: clamp(12px, 3.2vw, 18px); }
   .end-title { font-size: clamp(28px, 8vw, 45px); text-align: center; }
   .tie-note { font-size: 20px; text-align: center; }
-  .vault-card, .podium .stand { width: min(36vw, 155px); min-width: 0; }
-  .vault-card .tname, .podium .tname { font-size: 18px; }
+  .vault-card, .podium .stand { width: min(29vw, 155px); min-width: 0; }
+  .vault-card .tname, .podium .tname { font-size: clamp(12px, 3.8vw, 18px); }
   .big-vault { width: 64px; height: 64px; }
 }
